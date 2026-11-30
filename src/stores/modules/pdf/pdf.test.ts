@@ -336,6 +336,86 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
     });
   });
 
+  describe('握著更新前的文件', () => {
+    type Store = ReturnType<typeof usePdfStore>;
+
+    async function updateHeldDocument() {
+      const store = usePdfStore();
+
+      await store.addPDF(createDocument());
+
+      const [held] = store.PDFList;
+
+      await store.updatePDF(createDocument({ name: 'signed', overlays: [createOverlay(1)] }));
+
+      return { store, held };
+    }
+
+    it.each([
+      ['封存', IDB_KEY.ARCHIVE_LIST, (store: Store, pdf: PDF) => store.addArchive(pdf)],
+      ['批次封存', IDB_KEY.ARCHIVE_LIST, (store: Store, pdf: PDF) => store.batchAddArchive(new Set([pdf]))],
+      ['丟垃圾桶', IDB_KEY.TRASH_LIST, (store: Store, pdf: PDF) => store.addTrash(pdf, 'file')],
+      ['批次丟垃圾桶', IDB_KEY.TRASH_LIST, (store: Store, pdf: PDF) => store.batchAddTrash(new Set([pdf]), 'file')],
+    ])('%s時搬移的是更新後的版本', async (_, key, move) => {
+      const { store, held } = await updateHeldDocument();
+
+      await move(store, held);
+
+      expect(store.PDFList).toHaveLength(0);
+      expect((idb.get(key) as PDF[]).map(({ name, overlays }) => ({ name, overlays: overlays?.length }))).toEqual([
+        { name: 'signed', overlays: 1 },
+      ]);
+    });
+
+    it('取得更新後的版本', async () => {
+      const { store, held } = await updateHeldDocument();
+
+      expect(store.latestVersion(held).name).toBe('signed');
+    });
+
+    it('更新寫入失敗時，封存的仍是原本的版本', async () => {
+      const store = usePdfStore();
+
+      await store.addPDF(createDocument());
+
+      const [held] = store.PDFList;
+
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+      await expect(store.updatePDF(createDocument({ name: 'signed' }))).rejects.toThrow('QuotaExceededError');
+      await store.batchAddArchive(new Set([held]));
+
+      expect((idb.get(IDB_KEY.ARCHIVE_LIST) as PDF[]).map(({ name }) => name)).toEqual(['contract']);
+    });
+
+    it('更新寫入期間移到其他資料夾、更新失敗時，文件回到原本的版本但留在新的資料夾', async () => {
+      const store = usePdfStore();
+      const write: { fail?: (error: Error) => void } = {};
+
+      useFolderStore().folderList = [{ folderId: 'target', name: 'T', parentId: null, createDate: 0, updateDate: 0 }];
+      await store.addPDF(createDocument());
+
+      const [held] = store.PDFList;
+
+      setIdbValue.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((_, reject) => {
+            write.fail = error => reject(error);
+          }),
+      );
+
+      const updating = store.updatePDF(createDocument({ name: 'signed' }));
+
+      await store.moveFilesToFolder(new Set(['doc-1']), 'target');
+      write.fail?.(new Error('QuotaExceededError'));
+
+      await expect(updating).rejects.toThrow('QuotaExceededError');
+      expect(store.PDFList.map(({ name, folderId }) => ({ name, folderId }))).toEqual([
+        { name: 'contract', folderId: 'target' },
+      ]);
+      expect(store.latestVersion(held)).toMatchObject({ name: 'contract', folderId: 'target' });
+    });
+  });
+
   describe('從封存與垃圾桶還原', () => {
     const storedIds = (key: string) => (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
 

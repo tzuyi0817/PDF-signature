@@ -63,4 +63,40 @@ test.describe('restore while the list is saving', () => {
     await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
     await expect(card).toHaveCount(0);
   });
+
+  test('keeps the document out of the file tab selection while it is restored', async ({ page }) => {
+    const card = page.locator(`li.sign-file:has-text("${name}")`);
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await card.getByTitle(/#icon-ic_reduction/i).click();
+    await held;
+    await page.locator('li:has(img[alt="file icon"])').click();
+    await expect(card).toHaveCSS('pointer-events', 'none');
+
+    const selectAll = page.getByRole('checkbox').first();
+
+    await selectAll.click();
+    await expect(selectAll).toHaveAttribute('aria-checked', 'false');
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(card).not.toHaveCSS('pointer-events', 'none');
+  });
+
+  test('closes the mobile menu when restoring from it', async ({ page }) => {
+    const card = page.locator(`li.sign-file:has-text("${name}")`);
+    const menu = card.locator('.sign-file-more');
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await card.getByTitle(/#icon-ic_more/).click();
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await menu.getByTitle(/#icon-ic_reduction/).click();
+    await held;
+
+    await expect(menu).toHaveCount(0);
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(card).toHaveCount(0);
+  });
 });
