@@ -258,6 +258,33 @@ test.describe('folder', () => {
       await moveSelectedFolderToTarget('First Folder');
       await moveSelectedFolderToTarget('Second Folder');
     });
+
+    test('select all during a search only deletes the folders matching the search', async ({ page }) => {
+      await createMockFiles(page);
+
+      const folders = await createMockFolders(page, ['Search Target', 'Kept Folder']);
+      const kept = folders.find(({ name }) => name === 'Kept Folder');
+
+      await createMockFiles(page, [{ ...MOCK_FOLDER_FILE, folderId: kept?.folderId }]);
+      await waitForFiles(page);
+
+      const searchbar = page.getByPlaceholder(/please enter keywords/i);
+      const targetItem = page.locator('.folder-row:has-text("Search Target")');
+      const keptItem = page.locator('.folder-row:has-text("Kept Folder")');
+
+      await searchbar.fill('Search Target');
+      await expect(keptItem).toBeHidden();
+      await page.getByRole('checkbox').first().click();
+      await page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_trash/i)
+        .click();
+      await expect(targetItem).toBeHidden();
+
+      await searchbar.fill('');
+      await expect(keptItem).toBeVisible();
+      expect(await readStoredIds(page, IDB_KEY.TRASH_LIST)).not.toContain(MOCK_FOLDER_FILE.PDFId);
+    });
   });
 
   test.describe('drag and drop move', () => {

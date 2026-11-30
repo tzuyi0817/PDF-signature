@@ -425,6 +425,41 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
     });
   });
 
+  describe('重複移到封存與垃圾桶', () => {
+    type Store = ReturnType<typeof usePdfStore>;
+
+    it.each([
+      ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', (store: Store, pdf: PDF) => store.addArchive(pdf)],
+      [
+        '批次封存',
+        IDB_KEY.ARCHIVE_LIST,
+        'archiveList',
+        (store: Store, pdf: PDF) => store.batchAddArchive(new Set([pdf])),
+      ],
+      ['丟垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', (store: Store, pdf: PDF) => store.addTrash(pdf)],
+      [
+        '批次丟垃圾桶',
+        IDB_KEY.TRASH_LIST,
+        'trashList',
+        (store: Store, pdf: PDF) => store.batchAddTrash(new Set([pdf]), 'file'),
+      ],
+    ] as const)('同一份文件%s兩次，清單只留最後那份', async (_, key, listName, move) => {
+      const store = usePdfStore();
+
+      await move(store, createDocument({ PDFId: 'other' }));
+      await move(store, createDocument({ name: 'first' }));
+      await move(store, createDocument({ name: 'second' }));
+
+      const expected = [
+        { PDFId: 'doc-1', name: 'second' },
+        { PDFId: 'other', name: 'contract' },
+      ];
+
+      expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual(expected);
+      expect((idb.get(key) as PDF[]).map(({ PDFId, name }) => ({ PDFId, name }))).toEqual(expected);
+    });
+  });
+
   describe('從封存與垃圾桶還原', () => {
     const storedIds = (key: string) => (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
 
