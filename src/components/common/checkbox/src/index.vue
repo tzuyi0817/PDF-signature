@@ -29,6 +29,7 @@ function onclick() {
     :id
     :class="['checkbox-container', { checked: checked === true, mixed: checked === 'mixed', disabled }]"
     :aria-checked="checked"
+    :aria-disabled="disabled"
     role="checkbox"
     @click="onclick"
   >

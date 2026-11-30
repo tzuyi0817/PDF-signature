@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { createMockFiles, MOCK_FILES, MOCK_FOLDER_FILE } from '../mocks/file';
+import { IDB_KEY } from '@/constants/idb';
+import { createMockFiles, MOCK_FILES, MOCK_FOLDER_FILE, readStoredIds } from '../mocks/file';
 import { createMockFolder, createMockFolders } from '../mocks/folder';
 
 /** Waiting for the homepage file list to finish rendering */
@@ -148,6 +149,27 @@ test.describe('folder', () => {
       // The file should appear in the Trash.
       await page.locator('li:has(img[alt="trash icon"])').click();
       await expect(page.getByText(MOCK_FOLDER_FILE.name)).toBeInViewport();
+    });
+
+    test('should not archive a selected file whose folder was deleted', async ({ page }) => {
+      const fileItem = await openFolderWithFile(page, 'Selected Folder');
+
+      await fileItem.click();
+      await page.getByRole('button', { name: /all files/i }).click();
+
+      const folderItem = page.locator('.folder-row:has-text("Selected Folder")');
+
+      await folderItem.locator('svg[title*="trash"]').click();
+      await page.getByRole('button', { name: /confirm/i }).click();
+      await expect(folderItem).toBeHidden();
+
+      await page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_archive/i)
+        .click();
+
+      await expect.poll(() => readStoredIds(page, IDB_KEY.TRASH_LIST)).toContain(MOCK_FOLDER_FILE.PDFId);
+      expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).not.toContain(MOCK_FOLDER_FILE.PDFId);
     });
   });
 

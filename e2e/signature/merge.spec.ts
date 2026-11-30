@@ -120,6 +120,33 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
     expect(await readStoredOverlayCount(page, IDB_KEY.CURRENT_PDF)).toBe(1);
   });
 
+  test('clears the home selection when the document saved in the background is deselected', async ({ page }) => {
+    await addLiteralSignature(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await holdNextListWrite(page, IDB_KEY.CURRENT_PDF);
+
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await held;
+
+    await page.goBack();
+    await page.waitForURL('http://localhost:8081/');
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    const card = page.locator(`li.sign-file:has-text("${MOCK_SIGNED_FILE.name}")`);
+    const selectAll = page.getByRole('checkbox').first();
+
+    await card.click();
+    await expect(selectAll).toHaveAttribute('aria-checked', 'true');
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(page.getByText(/file created successfully/i)).toBeVisible();
+
+    await card.click();
+    await expect(selectAll).toHaveAttribute('aria-checked', 'false');
+  });
+
   test('stays on the page the user went back to while the merge is saving', async ({ page }) => {
     await addLiteralSignature(page);
     await holdNextListWrite(page, IDB_KEY.PDF_LIST);
