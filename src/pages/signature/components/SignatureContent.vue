@@ -92,7 +92,15 @@ async function prepareBackground(document: PDF & { data: File }) {
   try {
     const background = await createEditingBackground(document).catch(() => createDownloadFile(document));
 
-    await usePdfStore().setCurrentPDFBackground(document, background ?? undefined);
+    if (isUnmounted) return;
+
+    const { setCurrentPDFBackground } = usePdfStore();
+
+    await setCurrentPDFBackground(document, background ?? undefined).catch(() => undefined);
+  } catch {
+    if (!isUnmounted) {
+      showToast({ message: t('prompt.existing_signatures_unavailable'), type: 'error' });
+    }
   } finally {
     isPreparingBackground.value = false;
 
@@ -136,10 +144,12 @@ async function mergeFile() {
       }
 
       const { base, file } = pendingMerge;
-      const { PDFList } = usePdfStore();
+      const { PDFList, archiveList, trashList } = usePdfStore();
+      const isUpdate =
+        file.isUpdate || [PDFList, archiveList, trashList].some(list => list.some(({ PDFId }) => PDFId === file.PDFId));
 
       try {
-        if (file.isUpdate || PDFList.some(({ PDFId }) => PDFId === file.PDFId)) {
+        if (isUpdate) {
           await updatePDF(file);
         } else {
           await addPDF(file);
@@ -303,7 +313,12 @@ onAfterRouteLeave(() => {
     </h5>
 
     <div class="flex min-h-0 flex-1 flex-col lg:flex-row">
-      <div class="lg:border-primary lg:border-r-2 lg:px-6 lg:py-4">
+      <div
+        :class="[
+          'lg:border-primary lg:border-r-2 lg:px-6 lg:py-4',
+          { 'pointer-events-none opacity-50': isPreparingBackground },
+        ]"
+      >
         <signature-toolbar v-model:current-tool="currentTool" />
         <signature-sign
           v-model:current-tool="currentTool"
@@ -351,7 +366,7 @@ onAfterRouteLeave(() => {
                   :file-scale="6.8"
                   :page="page"
                   :canvas-scale="canvasScale"
-                  :password="configStore.filePassword"
+                  :password="currentPDF.password || configStore.filePassword"
                   is-drop
                   manual-reload
                   :close-svg-options="{ src: '' }"

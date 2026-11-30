@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
@@ -23,6 +24,8 @@ defineOptions({ name: 'BatchOperation' });
 const { batch, folderBatch, type } = defineProps<Props>();
 const emit = defineEmits<Emits>();
 const { t } = useI18n();
+
+const isRestoring = computed(() => type !== 'file' && usePdfStore().hasRestoring);
 
 async function batchMoveToArchive() {
   const { batchAddArchive } = usePdfStore();
@@ -74,7 +77,7 @@ async function batchReduction() {
 </script>
 
 <template>
-  <div class="flex gap-3">
+  <div :class="['flex gap-3', { 'pointer-events-none opacity-50': isRestoring }]">
     <!-- 批次移動到資料夾按鈕 -->
     <svg-icon
       v-if="type === 'file'"

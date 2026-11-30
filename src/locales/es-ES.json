@@ -60,6 +60,7 @@
     "deleted_projects": "Los elementos eliminados se mostrarán aquí",
     "encryption_file": "Configure una contraseña para proteger su archivo PDF",
     "error_occurred": "Ocurrió un error desconocido. Por favor, refresca la página y vuelve a intentarlo",
+    "existing_signatures_unavailable": "No se pudieron mostrar las firmas existentes",
     "file_archived_success": "Archivo archivado exitosamente",
     "file_created_success": "Archivo creado exitosamente",
     "file_delete_success": "Archivo eliminado exitosamente",

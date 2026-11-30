@@ -60,6 +60,7 @@
     "deleted_projects": "Gelöschte Elemente werden hier angezeigt",
     "encryption_file": "Legen Sie ein Passwort fest, um die PDF-Datei zu schützen",
     "error_occurred": "Ein unbekannter Fehler ist aufgetreten. Bitte aktualisieren Sie die Seite und versuchen Sie es erneut.",
+    "existing_signatures_unavailable": "Vorhandene Signaturen konnten nicht angezeigt werden",
     "file_archived_success": "Datei erfolgreich archiviert",
     "file_created_success": "Datei erfolgreich erstellt",
     "file_delete_success": "Datei erfolgreich gelöscht",

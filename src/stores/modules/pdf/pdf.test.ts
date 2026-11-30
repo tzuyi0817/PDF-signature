@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { computed } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { hasOriginalPDF } from '@/utils/pdf-document';
 import { useFolderStore } from '../folder';
@@ -269,6 +270,34 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store.PDFList.map(({ name }) => name)).toEqual(['contract']);
     });
 
+    it('更新時沿用文件在清單中所在的資料夾', async () => {
+      const store = usePdfStore();
+
+      useFolderStore().folderList = [{ folderId: 'moved', name: 'M', parentId: null, createDate: 0, updateDate: 0 }];
+      await store.addPDF(createDocument({ folderId: 'moved' }));
+      await store.updatePDF(createDocument({ name: 'signed', folderId: 'deleted' }));
+
+      expect(store.PDFList.map(({ name, folderId }) => ({ name, folderId }))).toEqual([
+        { name: 'signed', folderId: 'moved' },
+      ]);
+      expect((idb.get(IDB_KEY.PDF_LIST) as PDF[]).map(({ folderId }) => folderId)).toEqual(['moved']);
+    });
+
+    it('沿用資料夾的更新寫入失敗時，清單保留原本的文件', async () => {
+      const store = usePdfStore();
+
+      useFolderStore().folderList = [{ folderId: 'moved', name: 'M', parentId: null, createDate: 0, updateDate: 0 }];
+      await store.addPDF(createDocument({ folderId: 'moved' }));
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.updatePDF(createDocument({ name: 'signed', folderId: 'deleted' }))).rejects.toThrow(
+        'QuotaExceededError',
+      );
+      expect(store.PDFList.map(({ name, folderId }) => ({ name, folderId }))).toEqual([
+        { name: 'contract', folderId: 'moved' },
+      ]);
+    });
+
     it('要更新的文件已不在清單時，以新的 id 存成另一筆', async () => {
       const store = usePdfStore();
 
@@ -397,6 +426,47 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store[listName].map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
       expect(storedIds(key)).toEqual(['doc-1']);
       expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+    });
+
+    it.each([
+      ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', 'batchReductionArchive'],
+      ['垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', 'batchReductionTrash'],
+    ] as const)('從%s還原期間文件標為還原中，完成後解除', async (_, key, listName, restore) => {
+      const store = usePdfStore();
+      const document = createDocument();
+      const isRestoring = computed(() => store.isRestoring('doc-1'));
+      const hasRestoring = computed(() => store.hasRestoring);
+
+      store[listName] = [document];
+      idb.set(key, [document]);
+
+      expect([isRestoring.value, hasRestoring.value]).toEqual([false, false]);
+
+      const held = holdNextWrite();
+      const restoring = store[restore](new Set([document]));
+
+      await vi.waitFor(() => expect(held.release).toBeDefined());
+      expect([isRestoring.value, hasRestoring.value]).toEqual([true, true]);
+      expect(store.isRestoring('other')).toBe(false);
+
+      held.release?.();
+      await restoring;
+
+      expect([isRestoring.value, hasRestoring.value]).toEqual([false, false]);
+    });
+
+    it('還原失敗後解除還原中', async () => {
+      const store = usePdfStore();
+      const document = createDocument();
+      const isRestoring = computed(() => store.isRestoring('doc-1'));
+
+      store.archiveList = [document];
+      idb.set(IDB_KEY.ARCHIVE_LIST, [document]);
+      expect(isRestoring.value).toBe(false);
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.batchReductionArchive(new Set([document]))).rejects.toThrow('QuotaExceededError');
+      expect(isRestoring.value).toBe(false);
     });
 
     it('同一份文件連續還原兩次、第一次清單寫入失敗時，文件仍留在封存', async () => {
