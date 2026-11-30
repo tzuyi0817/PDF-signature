@@ -111,6 +111,36 @@ test.describe('files', () => {
       expect(await readStoredIds(page, IDB_KEY.PDF_LIST)).toEqual([hidden.PDFId]);
     });
 
+    test('select all during a search marks the header as partially selected', async ({ page }) => {
+      const [shown, hidden] = MOCK_FILES;
+      const searchbar = page.getByPlaceholder(/please enter keywords/i);
+      const selectAll = page.getByRole('checkbox').first();
+
+      await searchbar.fill(shown.name.slice(0, 2));
+      await expect(page.getByText(hidden.name)).toBeHidden();
+      await selectAll.click();
+      await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+
+      await searchbar.fill('');
+      await expect(page.locator(`li.sign-file:has-text("${hidden.name}")`)).toBeVisible();
+      await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+      await expect(page.locator(`li.sign-file:has-text("${shown.name}")`)).toHaveClass(/active/);
+      await expect(page.locator(`li.sign-file:has-text("${hidden.name}")`)).not.toHaveClass(/active/);
+    });
+
+    test('select all selects nothing when the search has no results', async ({ page }) => {
+      const selectAll = page.getByRole('checkbox').first();
+
+      await page.getByPlaceholder(/please enter keywords/i).fill('no such file');
+      await expect(page.getByText(/no items found matching search criteria/i)).toBeVisible();
+
+      await selectAll.click();
+
+      await expect(page.getByText(/no files to select/i)).toBeVisible();
+      await expect(selectAll).toHaveAttribute('aria-checked', 'false');
+      await expect(page.locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')).toBeHidden();
+    });
+
     test('change to card mode', async ({ page }) => {
       const cardIcon = page.getByTitle(/#icon-ic_card/i);
 
