@@ -133,6 +133,8 @@ function onCheckboxChange() {
   for (const folder of filteredFolders.value) {
     folderBatch.add(folder);
   }
+
+  updateSelectAll();
 }
 
 function selectFolder(folder: Folder, isSelected: boolean) {
