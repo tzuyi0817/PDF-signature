@@ -45,6 +45,7 @@ export const usePdfStore = defineStore('pdf', {
   getters: {
     isRestoring: () => (id: string) => restoringIds.has(id),
     hasRestoring: () => restoringIds.size > 0,
+    latestVersion: () => (PDF: PDF) => latestOf(toRaw(PDF)),
   },
   actions: {
     async getCurrentPDF() {
@@ -156,11 +157,22 @@ export const usePdfStore = defineStore('pdf', {
       const next = { ...PDF, folderId: previous.folderId };
 
       this.PDFList = this.PDFList.map(item => (item === previous ? next : item));
+      replacements.set(toRaw(previous), next);
 
       try {
         await this.updatePDFIdb();
       } catch (error) {
-        this.PDFList = this.PDFList.map(item => (toRaw(item) === next ? previous : item));
+        const current = this.PDFList.find(item => toRaw(item) === next);
+
+        replacements.delete(toRaw(previous));
+
+        if (current) {
+          const rolledBack = { ...toRaw(previous), folderId: current.folderId };
+
+          replacements.set(toRaw(previous), rolledBack);
+          replacements.set(next, rolledBack);
+          this.PDFList = this.PDFList.map(item => (item === current ? rolledBack : item));
+        }
 
         throw error;
       }
@@ -184,13 +196,17 @@ export const usePdfStore = defineStore('pdf', {
       return archiveList;
     },
     addArchive(PDF: PDF) {
-      this.deletePDF(PDF.PDFId);
-      this.archiveList.unshift(PDF);
+      const latest = latestOf(toRaw(PDF));
+
+      this.deletePDF(latest.PDFId);
+      this.archiveList.unshift(latest);
 
       return this.updateArchiveIdb();
     },
     batchAddArchive(PDFList: Set<PDF>) {
-      for (const PDF of PDFList) {
+      for (const item of PDFList) {
+        const PDF = latestOf(toRaw(item));
+
         this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
         this.archiveList.unshift(PDF);
       }
@@ -219,15 +235,19 @@ export const usePdfStore = defineStore('pdf', {
       return trashList;
     },
     addTrash(PDF: PDF, type?: MenuTab) {
-      if (!type || type === 'file') this.deletePDF(PDF.PDFId);
-      if (!type || type === 'archive') this.deleteArchive(PDF.PDFId);
+      const latest = latestOf(toRaw(PDF));
 
-      this.trashList.unshift({ ...PDF, trashDate: Date.now() });
+      if (!type || type === 'file') this.deletePDF(latest.PDFId);
+      if (!type || type === 'archive') this.deleteArchive(latest.PDFId);
+
+      this.trashList.unshift({ ...latest, trashDate: Date.now() });
 
       return this.updateTrashIdb();
     },
     batchAddTrash(PDFList: Set<PDF>, type: MenuTab) {
-      for (const PDF of PDFList) {
+      for (const item of PDFList) {
+        const PDF = latestOf(toRaw(item));
+
         if (type === 'file') {
           this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
         }

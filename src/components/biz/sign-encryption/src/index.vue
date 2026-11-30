@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PasswordInput, Popup, showToast } from '@/components/common';
-import { useConfigStore } from '@/stores';
+import { useConfigStore, usePdfStore } from '@/stores';
 import { createDownloadFile } from '@/utils/pdf-download';
 import { saveFile } from '@/utils/pdf-download/save-file';
 import type { PDF } from '@/types/pdf';
@@ -40,7 +40,9 @@ function download(isEncrypt: boolean) {
     toggleLoading({ isShow: true, title: 'download', content: 'file_downloading' });
 
     try {
-      saveFile(await createDownloadFile(file, isEncrypt ? password.value : undefined));
+      const latest = usePdfStore().latestVersion(file);
+
+      saveFile(await createDownloadFile(latest, isEncrypt ? password.value : undefined));
     } catch {
       showToast({ message: t('prompt.file_download_failed'), type: 'error' });
     } finally {

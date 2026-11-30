@@ -42,7 +42,7 @@ const { isShowWarnPopup, Popup, toggleWarnPopup } = useWarnPopup();
 const { startDragMove } = useDragMove();
 
 const hasFiles = computed(() => props.list.length > 0);
-const isRestoring = computed(() => props.type !== 'file' && usePdfStore().hasRestoring);
+const isRestoring = computed(() => usePdfStore().hasRestoring);
 const hasFolders = computed(() => (props.folders?.length ?? 0) > 0);
 const hasItems = computed(() => hasFiles.value || hasFolders.value);
 

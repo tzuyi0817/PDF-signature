@@ -120,11 +120,13 @@ function moveToTrash() {
 }
 
 function reductionArchive() {
+  toggleMore(false);
   emit('selectFile', file, false);
   return batchReductionArchive(new Set([file]));
 }
 
 function reductionTrash() {
+  toggleMore(false);
   emit('selectFile', file, false);
   return batchReductionTrash(new Set([file]));
 }
