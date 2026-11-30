@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { IDB_KEY } from '@/constants/idb';
 import { transformTimestamp } from '@/utils/common';
 import { readJpegSource, withExifOrientation } from '@/utils/pdf-export/testing/source';
 import {
@@ -8,6 +9,7 @@ import {
   MOCK_PAGE_IMAGE_WIDTH,
   MOCK_SIGNED_FILE,
   MOCK_THUMBNAIL_WIDTH,
+  readStoredIds,
   STORED_BLOB,
 } from '../mocks/file';
 
@@ -91,6 +93,22 @@ test.describe('files', () => {
       await searchbar.fill(searchValue);
       await expect(page.getByText(name)).toBeInViewport();
       await expect(page.getByText(MOCK_FILES[1].name)).not.toBeInViewport();
+    });
+
+    test('select all only selects the files matching the search', async ({ page }) => {
+      const [shown, hidden] = MOCK_FILES;
+
+      await page.getByPlaceholder(/please enter keywords/i).fill(shown.name.slice(0, 2));
+      await expect(page.getByText(hidden.name)).toBeHidden();
+
+      await page.getByRole('checkbox').first().click();
+      await page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_archive/i)
+        .click();
+
+      await expect.poll(() => readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([shown.PDFId]);
+      expect(await readStoredIds(page, IDB_KEY.PDF_LIST)).toEqual([hidden.PDFId]);
     });
 
     test('change to card mode', async ({ page }) => {
