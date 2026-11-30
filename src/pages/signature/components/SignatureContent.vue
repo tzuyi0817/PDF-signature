@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, useTemplateRef } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, toRaw, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { showToast, StepBtn, Version } from '@/components/common';
 import { DRAG_MOVE_STEP } from '@/constants/common';
@@ -11,7 +11,14 @@ import { onAfterRouteLeave } from '@/router/events';
 import { useConfigStore, usePdfStore } from '@/stores';
 import { sleep } from '@/utils/common';
 import { createThumbnail } from '@/utils/image';
-import { collectOverlays, toSigningFile, toStoredDocument } from '@/utils/pdf-document';
+import {
+  collectOverlays,
+  createEditingBackground,
+  hasOriginalPDF,
+  toSigningFile,
+  toStoredDocument,
+} from '@/utils/pdf-document';
+import { createDownloadFile } from '@/utils/pdf-download';
 import SignatureImage from './SignatureImage.vue';
 import SignatureLiteral from './SignatureLiteral.vue';
 import SignatureLoading from './SignatureLoading.vue';
@@ -48,8 +55,10 @@ const {
   handleCanvasLoaded,
   handleCanvasReload,
 } = useLoadCanvas({ currentPDF, canvasItems: signatureCanvasItems, isObserveResize: true });
+const signingFile = shallowRef(toSigningFile(currentPDF.value));
+const isPreparingBackground = ref(false);
+const attemptedBackgrounds = new WeakSet<PDF>();
 
-const signingFile = computed(() => toSigningFile(currentPDF.value));
 const canvasWidth = computed(() => `${canvasRect.value.width * fileZoom.value * canvasScale.value}px`);
 const canvasHeight = computed(() => `${canvasRect.value.height * fileZoom.value * canvasScale.value}px`);
 
@@ -59,6 +68,37 @@ let mergeGeneration = 0;
 let isMergeCommitting = false;
 let pendingMerge: { base: PDF; file: PDF } | null = null;
 let isUnmounted = false;
+
+function needsBackground(document: PDF): document is PDF & { data: File } {
+  return hasOriginalPDF(document) && Boolean(document.overlays?.length) && !document.background;
+}
+
+function syncSigningFile(document: PDF) {
+  if (isMergeCommitting || isPreparingBackground.value) return;
+
+  if (needsBackground(document) && !attemptedBackgrounds.has(toRaw(document))) {
+    prepareBackground(document);
+
+    return;
+  }
+
+  signingFile.value = toSigningFile(document);
+}
+
+async function prepareBackground(document: PDF & { data: File }) {
+  attemptedBackgrounds.add(toRaw(document));
+  isPreparingBackground.value = true;
+
+  try {
+    const background = await createEditingBackground(document).catch(() => createDownloadFile(document));
+
+    await usePdfStore().setCurrentPDFBackground(document, background ?? undefined);
+  } finally {
+    isPreparingBackground.value = false;
+
+    if (!isUnmounted) syncSigningFile(currentPDF.value);
+  }
+}
 
 async function mergeFile() {
   const generation = ++mergeGeneration;
@@ -96,9 +136,10 @@ async function mergeFile() {
       }
 
       const { base, file } = pendingMerge;
+      const { PDFList } = usePdfStore();
 
       try {
-        if (file.isUpdate) {
+        if (file.isUpdate || PDFList.some(({ PDFId }) => PDFId === file.PDFId)) {
           await updatePDF(file);
         } else {
           await addPDF(file);
@@ -232,6 +273,8 @@ function watermarkActiveFabric() {
   currentCanvasItem.value?.setActiveFabric({ opacity: 0.3 });
 }
 
+watch(currentPDF, syncSigningFile, { immediate: true, flush: 'sync' });
+
 onBeforeUnmount(() => {
   isUnmounted = true;
 
@@ -290,7 +333,10 @@ onAfterRouteLeave(() => {
           @dragover.stop.prevent="handleDragOver"
           @dragleave.stop.prevent="cancelScrollToPerFrame"
         >
-          <div :style="{ width: canvasWidth, height: canvasHeight }">
+          <div
+            v-if="!isPreparingBackground"
+            :style="{ width: canvasWidth, height: canvasHeight }"
+          >
             <template
               v-for="page in currentPDF.pages"
               :key="page"

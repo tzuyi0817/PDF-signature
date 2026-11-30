@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
 import { hasOriginalPDF } from '@/utils/pdf-document';
+import { useFolderStore } from '../folder';
 import { usePdfStore } from '.';
 import type { PDF, StoredOverlay } from '@/types/pdf';
 
@@ -28,6 +29,20 @@ function createOverlay(page: number): StoredOverlay {
 
 function createDocument(overrides: Partial<PDF> = {}): PDF {
   return { PDFId: 'doc-1', name: 'contract', updateDate: 1, pages: 3, data: createOriginal(), ...overrides };
+}
+
+function holdNextWrite() {
+  const held: { release?: () => void } = {};
+
+  setIdbValue.mockImplementationOnce((storeKey, value) => {
+    idb.set(storeKey, value);
+
+    return new Promise<undefined>(resolve => {
+      held.release = () => resolve(undefined);
+    });
+  });
+
+  return held;
 }
 
 function createLegacyDocument(): PDF {
@@ -136,6 +151,56 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       await expect(store.restoreCurrentPDF(base)).rejects.toThrow('QuotaExceededError');
 
       expect(store.currentPDF.overlays ?? []).toHaveLength(0);
+    });
+  });
+
+  describe('編輯用底圖', () => {
+    it('寫入簽署結果後，記憶體與 IndexedDB 都不帶舊底圖', async () => {
+      const store = usePdfStore();
+
+      await store.setCurrentPDF(createDocument({ overlays: [createOverlay(1)], background: createOriginal() }));
+      await store.setCurrentPDFSignResult({ overlays: [createOverlay(2)], thumbnail: new Blob(['thumbnail']) });
+
+      expect(store.currentPDF.background).toBeUndefined();
+      expect((idb.get(IDB_KEY.CURRENT_PDF) as PDF).background).toBeUndefined();
+      expect(store.currentPDF.overlays).toHaveLength(2);
+    });
+
+    it('同一份文件才套用底圖並寫入 IndexedDB', async () => {
+      const store = usePdfStore();
+      const background = createOriginal();
+
+      await store.setCurrentPDF(createDocument({ overlays: [createOverlay(1)] }));
+      await store.setCurrentPDFBackground(store.currentPDF, background);
+
+      expect(store.currentPDF.background).toBe(background);
+      expect((idb.get(IDB_KEY.CURRENT_PDF) as PDF).background).toBe(background);
+    });
+
+    it('產生底圖期間換了文件，不動新的文件', async () => {
+      const store = usePdfStore();
+
+      await store.setCurrentPDF(createDocument({ overlays: [createOverlay(1)] }));
+
+      const stale = store.currentPDF;
+
+      await store.setCurrentPDF(createDocument({ PDFId: 'doc-2' }));
+      await store.setCurrentPDFBackground(stale, createOriginal());
+
+      expect(store.currentPDF.PDFId).toBe('doc-2');
+      expect(store.currentPDF.background).toBeUndefined();
+      expect((idb.get(IDB_KEY.CURRENT_PDF) as PDF).background).toBeUndefined();
+    });
+
+    it('底圖寫入 IndexedDB 失敗時，記憶體仍有底圖', async () => {
+      const store = usePdfStore();
+      const background = createOriginal();
+
+      await store.setCurrentPDF(createDocument({ overlays: [createOverlay(1)] }));
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.setCurrentPDFBackground(store.currentPDF, background)).rejects.toThrow('QuotaExceededError');
+      expect(store.currentPDF.background).toBe(background);
     });
   });
 
@@ -331,6 +396,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
 
       expect(store[listName].map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
       expect(storedIds(key)).toEqual(['doc-1']);
+      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
     });
 
     it('同一份文件連續還原兩次、第一次清單寫入失敗時，文件仍留在封存', async () => {
@@ -375,6 +441,81 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
 
       await expect(restoring).rejects.toThrow('QuotaExceededError');
       expect(store.archiveList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+    });
+
+    type Store = ReturnType<typeof usePdfStore>;
+
+    it.each([
+      ['封存', 'addArchive', IDB_KEY.ARCHIVE_LIST, 'archiveList', (store: Store, pdf: PDF) => store.addArchive(pdf)],
+      [
+        '封存',
+        'batchAddArchive',
+        IDB_KEY.ARCHIVE_LIST,
+        'archiveList',
+        (store: Store, pdf: PDF) => store.batchAddArchive(new Set([pdf])),
+      ],
+      ['垃圾桶', 'addTrash', IDB_KEY.TRASH_LIST, 'trashList', (store: Store, pdf: PDF) => store.addTrash(pdf, 'file')],
+      [
+        '垃圾桶',
+        'batchAddTrash',
+        IDB_KEY.TRASH_LIST,
+        'trashList',
+        (store: Store, pdf: PDF) => store.batchAddTrash(new Set([pdf]), 'file'),
+      ],
+    ] as const)('從%s還原途中以 %s 移回同一份文件，文件不會遺失', async (_, __, key, listName, moveBack) => {
+      const store = usePdfStore();
+      const document = createDocument();
+
+      store[listName] = [document];
+      idb.set(key, [document]);
+
+      const held = holdNextWrite();
+      const restoring =
+        listName === 'archiveList'
+          ? store.batchReductionArchive(new Set([document]))
+          : store.batchReductionTrash(new Set([document]));
+
+      await vi.waitFor(() => expect(held.release).toBeDefined());
+
+      const restored = store.PDFList.find(({ PDFId }) => PDFId === 'doc-1');
+
+      if (!restored) throw new Error('還原中的文件沒有出現在清單');
+
+      const moving = moveBack(store, restored);
+
+      held.release?.();
+      await Promise.all([restoring, moving]);
+
+      expect(store.PDFList).toHaveLength(0);
+      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+      expect(store[listName].map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(storedIds(key)).toEqual(['doc-1']);
+    });
+
+    it('從封存還原途中刪除文件所在資料夾，文件只留在垃圾桶', async () => {
+      const store = usePdfStore();
+      const folderStore = useFolderStore();
+      const document = createDocument({ folderId: 'f1' });
+
+      folderStore.folderList = [{ folderId: 'f1', name: 'F', parentId: null, createDate: 0, updateDate: 0 }];
+      store.archiveList = [document];
+      idb.set(IDB_KEY.ARCHIVE_LIST, [document]);
+
+      const held = holdNextWrite();
+      const restoring = store.batchReductionArchive(new Set([document]));
+
+      await vi.waitFor(() => expect(held.release).toBeDefined());
+      folderStore.folderList = [];
+
+      const deleting = store.trashFilesByFolderIds(new Set(['f1']));
+
+      held.release?.();
+      await Promise.all([restoring, deleting]);
+
+      expect(store.PDFList).toHaveLength(0);
+      expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(store.archiveList).toHaveLength(0);
+      expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual([]);
     });
   });
 

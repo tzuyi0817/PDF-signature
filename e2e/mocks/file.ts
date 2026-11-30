@@ -281,3 +281,25 @@ export async function readStoredOverlayCount(page: Page, key: string) {
     return (await getIdb<PDF>(idbKey))?.overlays?.length ?? 0;
   }, key);
 }
+
+/** 讀出 IndexedDB 中某份文件編輯用底圖的大小，沒有底圖時為 null */
+export async function readStoredBackgroundSize(page: Page, key: string) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  return page.evaluate(async idbKey => {
+    const { getIdb } = await importModule<IdbModule>('/src/utils/idb.ts');
+
+    return (await getIdb<PDF>(idbKey))?.background?.size ?? null;
+  }, key);
+}
+
+/** 讀出 IndexedDB 中某份文件的名稱 */
+export async function readStoredName(page: Page, key: string) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  return page.evaluate(async idbKey => {
+    const { getIdb } = await importModule<IdbModule>('/src/utils/idb.ts');
+
+    return (await getIdb<PDF>(idbKey))?.name;
+  }, key);
+}
