@@ -204,7 +204,7 @@ export const usePdfStore = defineStore('pdf', {
       const latest = latestOf(toRaw(PDF));
 
       this.deletePDF(latest.PDFId);
-      this.archiveList.unshift(latest);
+      this.archiveList = [latest, ...this.archiveList.filter(({ PDFId }) => PDFId !== latest.PDFId)];
 
       return this.updateArchiveIdb();
     },
@@ -213,7 +213,7 @@ export const usePdfStore = defineStore('pdf', {
         const PDF = latestOf(toRaw(item));
 
         this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
-        this.archiveList.unshift(PDF);
+        this.archiveList = [PDF, ...this.archiveList.filter(({ PDFId }) => PDFId !== PDF.PDFId)];
       }
 
       return Promise.all([this.updatePDFIdb(), this.updateArchiveIdb()]);
@@ -245,7 +245,10 @@ export const usePdfStore = defineStore('pdf', {
       if (!type || type === 'file') this.deletePDF(latest.PDFId);
       if (!type || type === 'archive') this.deleteArchive(latest.PDFId);
 
-      this.trashList.unshift({ ...latest, trashDate: Date.now() });
+      this.trashList = [
+        { ...latest, trashDate: Date.now() },
+        ...this.trashList.filter(({ PDFId }) => PDFId !== latest.PDFId),
+      ];
 
       return this.updateTrashIdb();
     },
@@ -259,7 +262,10 @@ export const usePdfStore = defineStore('pdf', {
         if (type === 'archive') {
           this.archiveList = this.archiveList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
         }
-        this.trashList.unshift({ ...PDF, trashDate: Date.now() });
+        this.trashList = [
+          { ...PDF, trashDate: Date.now() },
+          ...this.trashList.filter(({ PDFId }) => PDFId !== PDF.PDFId),
+        ];
       }
       return Promise.all([this.updatePDFIdb(), this.updateArchiveIdb(), this.updateTrashIdb()]);
     },
