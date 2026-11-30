@@ -41,10 +41,7 @@ const { deleteTrash, batchDeleteTrash } = usePdfStore();
 const { isShowWarnPopup, Popup, toggleWarnPopup } = useWarnPopup();
 const { startDragMove } = useDragMove();
 
-const hasFiles = computed(() => props.list.length > 0);
 const isRestoring = computed(() => usePdfStore().hasRestoring);
-const hasFolders = computed(() => (props.folders?.length ?? 0) > 0);
-const hasItems = computed(() => hasFiles.value || hasFolders.value);
 
 const SignEncryption = defineAsyncComponent(() => import('@/components/biz/sign-encryption/src/index.vue'));
 const isListStatus = computed(() => showStatus.value === 'list');
@@ -66,17 +63,6 @@ const filteredFolders = computed(() => {
 });
 
 const hasSearchResults = computed(() => filteredFiles.value.length > 0 || filteredFolders.value.length > 0);
-
-/** 批次選取的資料夾 ID 集合 */
-const batchFolderIds = computed(() => {
-  const ids = new Set<string>();
-
-  for (const folder of folderBatch) {
-    ids.add(folder.folderId);
-  }
-
-  return ids;
-});
 
 function changeShowStatus(status: FileShowStatus) {
   showStatus.value = status;
@@ -128,23 +114,23 @@ function selectFile(file: PDF, isSelected: boolean) {
 }
 
 function onCheckboxChange() {
-  if (!hasItems.value) {
-    isSelectAll.value = false;
-    showToast({ message: t('prompt.no_files_to_select'), type: 'warn' });
-    return;
-  }
-
   if (!isSelectAll.value) {
     batch.clear();
     folderBatch.clear();
     return;
   }
 
-  for (const { PDFId } of props.list) {
+  if (!hasSearchResults.value) {
+    isSelectAll.value = false;
+    showToast({ message: t('prompt.no_files_to_select'), type: 'warn' });
+    return;
+  }
+
+  for (const { PDFId } of filteredFiles.value) {
     batch.add(PDFId);
   }
 
-  for (const folder of props.folders ?? []) {
+  for (const folder of filteredFolders.value) {
     folderBatch.add(folder);
   }
 }
@@ -182,7 +168,7 @@ async function updateSelectAll() {
 
 function openMoveModal() {
   singleMovePdfIds.value = new Set(batch);
-  movingFolderIds.value = batchFolderIds.value;
+  movingFolderIds.value = new Set([...folderBatch].map(({ folderId }) => folderId));
   isShowMoveModal.value = true;
 }
 

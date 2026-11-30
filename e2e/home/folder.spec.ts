@@ -228,6 +228,36 @@ test.describe('folder', () => {
       await expect(modal.getByText(/move to folder/i)).toBeInViewport();
       await expect(modal.getByText('Destination')).toBeInViewport();
     });
+
+    test('should batch move the folders selected this time', async ({ page }) => {
+      await createMockFiles(page);
+      await createMockFolders(page, ['First Folder', 'Second Folder', 'Target Folder']);
+      await waitForFiles(page);
+
+      const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+      const modal = page.locator('.sign-popup');
+      const batchMove = page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_folder_move/i);
+
+      async function moveSelectedFolderToTarget(folderName: string) {
+        const folderItem = page.locator(`.folder-row:has-text("${folderName}")`);
+
+        await fileItem.click();
+        await folderItem.click();
+        await fileItem.click();
+        await expect(folderItem).toHaveClass(/active/);
+        await expect(fileItem).not.toHaveClass(/active/);
+
+        await batchMove.click();
+        await modal.getByText('Target Folder').click();
+        await modal.getByRole('button', { name: /move here/i }).click();
+        await expect(folderItem).toBeHidden();
+      }
+
+      await moveSelectedFolderToTarget('First Folder');
+      await moveSelectedFolderToTarget('Second Folder');
+    });
   });
 
   test.describe('drag and drop move', () => {
