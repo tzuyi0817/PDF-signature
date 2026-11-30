@@ -2,15 +2,19 @@ import { expect, test, type Page } from '@playwright/test';
 import { IDB_KEY } from '@/constants/idb';
 import { createPng } from '@/utils/pdf-export/testing/png';
 import {
+  archiveMockFile,
   createMockSignedFile,
   MOCK_SIGNED_FILE,
   readStoredBackgroundSize,
+  readStoredIds,
   readStoredList,
   readStoredName,
   readStoredOverlayCount,
   setMockCurrentPDF,
   STORED_BLOB,
 } from '../mocks/file';
+import { pushRoute } from '../mocks/router';
+import { holdNextListWrite } from '../mocks/write';
 
 const LITERAL = 'E2E signature';
 
@@ -27,38 +31,6 @@ function failNthWrite(page: Page, nth: number) {
       throw new DOMException('Quota exceeded', 'QuotaExceededError');
     };
   }, nth);
-}
-
-function holdNextListWrite(page: Page, key: string) {
-  return page.evaluate(listKey => {
-    const { put } = IDBObjectStore.prototype;
-
-    IDBObjectStore.prototype.put = function (value: unknown, storeKey?: IDBValidKey) {
-      if (storeKey !== listKey) return put.call(this, value, storeKey);
-
-      IDBObjectStore.prototype.put = put;
-      console.info('list-write-held');
-
-      const spin = (request: IDBRequest) => {
-        request.onsuccess = () => {
-          const state = sessionStorage.getItem('list-write');
-
-          if (state === 'released') {
-            put.call(this, value, storeKey);
-          } else if (state === 'failed') {
-            this.transaction.abort();
-          } else {
-            spin(this.get('__hold'));
-          }
-        };
-      };
-      const first = this.get('__hold');
-
-      spin(first);
-
-      return first as unknown as IDBRequest<IDBValidKey>;
-    };
-  }, key);
 }
 
 function watchNextWrite(page: Page, key: string) {
@@ -93,23 +65,6 @@ function watchCompleteNavigation(page: Page) {
       if (to.name === 'complete') sessionStorage.setItem('complete-attempted', 'true');
     });
   });
-}
-
-function pushRoute(page: Page, path: string) {
-  return page.evaluate(async target => {
-    const app: unknown = Reflect.get(document.querySelector('#app') ?? {}, '__vue_app__');
-    const router: unknown = Reflect.get(
-      Reflect.get(Reflect.get(new Object(app), 'config') ?? {}, 'globalProperties') ?? {},
-      '$router',
-    );
-
-    if (typeof router !== 'object' || router === null || !('push' in router)) {
-      throw new Error('Vue router is not mounted');
-    }
-    if (typeof router.push !== 'function') throw new TypeError('Vue router is not mounted');
-
-    await router.push(target);
-  }, path);
 }
 
 async function addLiteralSignature(page: Page) {
@@ -281,5 +236,36 @@ test.describe('signature merge of a new upload', { tag: [STORED_BLOB] }, () => {
     await page.waitForURL('http://localhost:8081/complete');
 
     expect(await readStoredList(page, IDB_KEY.PDF_LIST)).toHaveLength(1);
+  });
+
+  test('saves a separate copy when signing again after the saved document was archived', async ({ page }) => {
+    await useLiteral(page);
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await page.getByRole('button', { name: /next step/i }).click();
+
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await held;
+
+    await page.goBack();
+    await page.waitForURL('http://localhost:8081/');
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(page.getByText(/file created successfully/i)).toBeVisible();
+    await archiveMockFile(page, MOCK_SIGNED_FILE.PDFId);
+
+    await page.goForward();
+    await page.waitForURL('http://localhost:8081/signature');
+    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
+    await useLiteral(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await page.waitForURL('http://localhost:8081/complete');
+
+    const listed = await readStoredIds(page, IDB_KEY.PDF_LIST);
+
+    expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([MOCK_SIGNED_FILE.PDFId]);
+    expect(listed).toHaveLength(1);
+    expect(listed).not.toContain(MOCK_SIGNED_FILE.PDFId);
   });
 });

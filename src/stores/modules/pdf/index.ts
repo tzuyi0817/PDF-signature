@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { toRaw } from 'vue';
+import { reactive, toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { getIdb, setIdb } from '@/utils/idb';
 import { useFolderStore } from '../folder';
@@ -31,7 +31,7 @@ const defaultState: PDFStore = {
   trashList: [],
 };
 
-const restoringIds = new Set<string>();
+const restoringIds = reactive(new Set<string>());
 const replacements = new WeakMap<PDF, PDF>();
 
 function latestOf(item: PDF): PDF {
@@ -42,7 +42,10 @@ function latestOf(item: PDF): PDF {
 
 export const usePdfStore = defineStore('pdf', {
   state: (): PDFStore => ({ ...defaultState, PDFList: [], archiveList: [], trashList: [] }),
-  getters: {},
+  getters: {
+    isRestoring: () => (id: string) => restoringIds.has(id),
+    hasRestoring: () => restoringIds.size > 0,
+  },
   actions: {
     async getCurrentPDF() {
       const currentPDF = await getIdb<PDF>(IDB_KEY.CURRENT_PDF);
@@ -150,12 +153,14 @@ export const usePdfStore = defineStore('pdf', {
         return;
       }
 
-      this.PDFList = this.PDFList.map(item => (item === previous ? PDF : item));
+      const next = { ...PDF, folderId: previous.folderId };
+
+      this.PDFList = this.PDFList.map(item => (item === previous ? next : item));
 
       try {
         await this.updatePDFIdb();
       } catch (error) {
-        this.PDFList = this.PDFList.map(item => (toRaw(item) === toRaw(PDF) ? previous : item));
+        this.PDFList = this.PDFList.map(item => (toRaw(item) === next ? previous : item));
 
         throw error;
       }

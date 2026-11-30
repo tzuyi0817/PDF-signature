@@ -60,6 +60,7 @@
     "deleted_projects": "Poistetut kohteet näytetään täällä",
     "encryption_file": "Aseta salasana suojataksesi PDF-tiedostosi",
     "error_occurred": "Tapahtui tuntematon virhe. Päivitä sivu ja yritä uudelleen",
+    "existing_signatures_unavailable": "Olemassa olevia allekirjoituksia ei voitu näyttää",
     "file_archived_success": "Tiedosto arkistoitu onnistuneesti",
     "file_created_success": "Tiedosto luotu onnistuneesti",
     "file_delete_success": "Tiedosto poistettu onnistuneesti",

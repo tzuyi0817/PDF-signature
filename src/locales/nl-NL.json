@@ -60,6 +60,7 @@
     "deleted_projects": "Verwijderde items worden hier weergegeven",
     "encryption_file": "Stel een wachtwoord in om uw PDF-bestand te beschermen",
     "error_occurred": "Er is een onbekende fout opgetreden. Vernieuw de pagina en probeer opnieuw",
+    "existing_signatures_unavailable": "Bestaande handtekeningen konden niet worden weergegeven",
     "file_archived_success": "Bestand succesvol gearchiveerd",
     "file_created_success": "Bestand succesvol aangemaakt",
     "file_delete_success": "Bestand succesvol verwijderd",

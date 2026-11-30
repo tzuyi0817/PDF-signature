@@ -44,6 +44,8 @@ const localTime = computed(() => transformTimestamp(file.updateDate));
 
 const thumbnail = computed(() => file.thumbnail ?? file.canvas?.at(0));
 
+const isRestoring = computed(() => usePdfStore().isRestoring(file.PDFId));
+
 function onDragStart(event: DragEvent) {
   emit('startDrag', file, event);
 }
@@ -168,7 +170,11 @@ watch(
     :class="[
       'sign-file flex flex-col',
       isListStatus ? 'lg:flex-row' : 'lg:h-fit lg:w-79 lg:shrink-0',
-      { active: isSelected, dragging: isDragSourceItem(file.PDFId) },
+      {
+        active: isSelected,
+        dragging: isDragSourceItem(file.PDFId),
+        'pointer-events-none opacity-50': isRestoring,
+      },
     ]"
     :draggable="type === 'file'"
     @click="selectFile"

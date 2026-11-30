@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
           :page="page"
           :canvas-class="loadedState[page] ? 'border-2 border-gray-20' : undefined"
           :file-scale="devicePixelRatio * 0.3"
-          :password="configStore.filePassword"
+          :password="currentPDF.password || configStore.filePassword"
           manual-reload
           @loaded="handleCanvasLoaded(page)"
         />

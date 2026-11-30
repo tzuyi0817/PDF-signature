@@ -60,6 +60,7 @@
     "deleted_projects": "削除されたアイテムはここに表示されます",
     "encryption_file": "PDFファイルを保護するためのパスワードを設定します",
     "error_occurred": "不明なエラーが発生しました。ページをリフレッシュして再試行してください",
+    "existing_signatures_unavailable": "既存の署名を表示できませんでした",
     "file_archived_success": "ファイルのアーカイブに成功しました",
     "file_created_success": "ファイルの作成に成功しました",
     "file_delete_success": "ファイルの削除に成功しました",

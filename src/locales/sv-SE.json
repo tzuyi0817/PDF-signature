@@ -60,6 +60,7 @@
     "deleted_projects": "Borttagna objekt visas här",
     "encryption_file": "Ange ett lösenord för att skydda din PDF-fil",
     "error_occurred": "Ett okänt fel inträffade. Vänligen uppdatera sidan och försök igen",
+    "existing_signatures_unavailable": "Befintliga signaturer kunde inte visas",
     "file_archived_success": "Filen har arkiverats",
     "file_created_success": "Filen har skapats",
     "file_delete_success": "Filen har raderats",

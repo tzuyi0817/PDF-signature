@@ -1,5 +1,5 @@
 import { createPng } from '@/utils/pdf-export/testing/png';
-import { createSourcePdf } from '@/utils/pdf-export/testing/source';
+import { createSourcePdf, readEncryptedSource, SOURCE_PASSWORD } from '@/utils/pdf-export/testing/source';
 import { importModule } from './common';
 import type { PdfStore } from '@/stores';
 import type { PDF, StoredOverlay } from '@/types/pdf';
@@ -27,7 +27,7 @@ interface IdbModule {
 }
 
 /** 完成頁要預覽的文件種類 */
-export type MockCurrentKind = 'signed' | 'edited' | 'legacy' | 'image' | 'broken';
+export type MockCurrentKind = 'signed' | 'edited' | 'legacy' | 'image' | 'broken' | 'protected';
 
 export const MOCK_IMAGE_SOURCE_WIDTH = 200;
 /** 預覽用文件的 overlay 位置（頁面寬高的 0–1 比例） */
@@ -154,6 +154,13 @@ export async function createMockSignedFile(
   );
 }
 
+function readMockSource(kind: MockCurrentKind) {
+  if (kind === 'signed' || kind === 'edited') return createSourcePdf();
+  if (kind === 'protected') return readEncryptedSource('aes-256');
+
+  return Promise.resolve(new Uint8Array([1, 2, 3]));
+}
+
 /**
  * 把一份文件設成目前文件（寫進 IndexedDB），之後前往完成頁就會預覽它。
  *
@@ -162,9 +169,10 @@ export async function createMockSignedFile(
  * - `legacy`：此變更前儲存的文件，只有整頁 PNG
  * - `image`：原始檔是 PNG 圖片，有一層 overlay
  * - `broken`：原始檔已損壞，只剩縮圖可顯示
+ * - `protected`：原始檔是加密 PDF，像 pdf-lib 解不開時一樣把密碼記在文件上，沒有 overlay
  */
 export async function setMockCurrentPDF(page: Page, kind: MockCurrentKind) {
-  const pdf = kind === 'signed' || kind === 'edited' ? await createSourcePdf() : new Uint8Array([1, 2, 3]);
+  const pdf = await readMockSource(kind);
 
   await page.addScriptTag({ content: String(importModule) });
 
@@ -185,6 +193,7 @@ export async function setMockCurrentPDF(page: Page, kind: MockCurrentKind) {
           thumbnail,
         },
         broken: { data: original, overlays, thumbnail },
+        protected: { data: original, overlays: [], thumbnail, password: bytes.password },
       };
 
       await usePdfStore().setCurrentPDF({ ...mockFile, ...documents[mockKind] });
@@ -199,6 +208,7 @@ export async function setMockCurrentPDF(page: Page, kind: MockCurrentKind) {
         thumbnail: [...createPng(MOCK_THUMBNAIL_WIDTH, 40)],
         pageImage: [...createPng(MOCK_PAGE_IMAGE_WIDTH, 80)],
         imageSource: [...createPng(MOCK_IMAGE_SOURCE_WIDTH, 100)],
+        password: SOURCE_PASSWORD,
       },
     },
   );
@@ -247,6 +257,32 @@ export async function readStoredList(page: Page, key: string) {
 
     return list.map(document => ({ hasData: Boolean(document.data), hasBackground: 'background' in document }));
   }, key);
+}
+
+/** 讀出 IndexedDB 中某份清單每筆文件的 id */
+export async function readStoredIds(page: Page, key: string) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  return page.evaluate(async idbKey => {
+    const { getIdb } = await importModule<IdbModule>('/src/utils/idb.ts');
+
+    return ((await getIdb<PDF[]>(idbKey)) ?? []).map(({ PDFId }) => PDFId);
+  }, key);
+}
+
+/** 在頁面內把清單中的一份文件封存，模擬使用者在首頁按封存 */
+export async function archiveMockFile(page: Page, id: string) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  return page.evaluate(async PDFId => {
+    const { usePdfStore } = await importModule<PdfStore>('/src/stores');
+    const store = usePdfStore();
+    const document = store.PDFList.find(item => item.PDFId === PDFId);
+
+    if (!document) throw new Error(`${PDFId} is not in the list`);
+
+    await store.addArchive(document);
+  }, id);
 }
 
 /** 在頁面內設定上傳密碼，模擬前一次上傳留下的值 */
