@@ -32,6 +32,13 @@ const defaultState: PDFStore = {
 };
 
 const restoringIds = new Set<string>();
+const replacements = new WeakMap<PDF, PDF>();
+
+function latestOf(item: PDF): PDF {
+  const next = replacements.get(item);
+
+  return next ? latestOf(next) : item;
+}
 
 export const usePdfStore = defineStore('pdf', {
   state: (): PDFStore => ({ ...defaultState, PDFList: [], archiveList: [], trashList: [] }),
@@ -83,6 +90,7 @@ export const usePdfStore = defineStore('pdf', {
         ...this.currentPDF,
         overlays: [...(this.currentPDF.overlays ?? []), ...overlays],
         thumbnail,
+        background: undefined,
       };
 
       await setIdb(IDB_KEY.CURRENT_PDF, signed);
@@ -91,6 +99,14 @@ export const usePdfStore = defineStore('pdf', {
     async restoreCurrentPDF(PDF: PDF) {
       this.currentPDF = PDF;
       await setIdb(IDB_KEY.CURRENT_PDF, PDF);
+    },
+    async setCurrentPDFBackground(PDF: PDF, background: File | undefined) {
+      if (toRaw(this.currentPDF) !== toRaw(PDF)) return;
+
+      const next = { ...this.currentPDF, background };
+
+      this.currentPDF = next;
+      await setIdb(IDB_KEY.CURRENT_PDF, next);
     },
 
     async getPDF() {
@@ -241,15 +257,17 @@ export const usePdfStore = defineStore('pdf', {
       if (ids.size === 0) return;
 
       const missing = requested.filter(({ PDFId }) => this.PDFList.every(item => item.PDFId !== PDFId));
+      const restoring = new Set(this[source].filter(({ PDFId }) => ids.has(PDFId)).map(item => toRaw(item)));
 
       for (const id of ids) restoringIds.add(id);
 
       try {
         if (missing.length > 0) await this.addPDFs(missing);
 
-        const removed = this[source].filter(({ PDFId }) => ids.has(PDFId));
+        const targets = new Set([...restoring].map(item => latestOf(item)));
+        const removed = this[source].filter(item => targets.has(toRaw(item)));
 
-        this[source] = this[source].filter(({ PDFId }) => !ids.has(PDFId));
+        this[source] = this[source].filter(item => !targets.has(toRaw(item)));
 
         try {
           await (source === 'archiveList' ? this.updateArchiveIdb() : this.updateTrashIdb());
@@ -304,7 +322,15 @@ export const usePdfStore = defineStore('pdf', {
     /** 刪除資料夾時，將其下所有檔案移入垃圾桶，並清除封存與垃圾桶內指向已刪資料夾的 folderId */
     trashFilesByFolderIds(folderIds: Set<string>) {
       const isInDeletedFolder = (pdf: PDF) => Boolean(pdf.folderId && folderIds.has(pdf.folderId));
-      const clearFolderId = (pdf: PDF) => (isInDeletedFolder(pdf) ? { ...pdf, folderId: undefined } : pdf);
+      const clearFolderId = (pdf: PDF) => {
+        if (!isInDeletedFolder(pdf)) return pdf;
+
+        const next = { ...pdf, folderId: undefined };
+
+        replacements.set(toRaw(pdf), next);
+
+        return next;
+      };
       const trashChanged = this.trashList.some(pdf => isInDeletedFolder(pdf));
       const archiveChanged = this.archiveList.some(pdf => isInDeletedFolder(pdf));
 

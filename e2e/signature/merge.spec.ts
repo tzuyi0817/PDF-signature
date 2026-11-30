@@ -1,7 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { IDB_KEY } from '@/constants/idb';
 import { createPng } from '@/utils/pdf-export/testing/png';
-import { createMockSignedFile, MOCK_SIGNED_FILE, readStoredOverlayCount, STORED_BLOB } from '../mocks/file';
+import {
+  createMockSignedFile,
+  MOCK_SIGNED_FILE,
+  readStoredBackgroundSize,
+  readStoredList,
+  readStoredName,
+  readStoredOverlayCount,
+  setMockCurrentPDF,
+  STORED_BLOB,
+} from '../mocks/file';
 
 const LITERAL = 'E2E signature';
 
@@ -86,11 +95,38 @@ function watchCompleteNavigation(page: Page) {
   });
 }
 
+function pushRoute(page: Page, path: string) {
+  return page.evaluate(async target => {
+    const app: unknown = Reflect.get(document.querySelector('#app') ?? {}, '__vue_app__');
+    const router: unknown = Reflect.get(
+      Reflect.get(Reflect.get(new Object(app), 'config') ?? {}, 'globalProperties') ?? {},
+      '$router',
+    );
+
+    if (typeof router !== 'object' || router === null || !('push' in router)) {
+      throw new Error('Vue router is not mounted');
+    }
+    if (typeof router.push !== 'function') throw new TypeError('Vue router is not mounted');
+
+    await router.push(target);
+  }, path);
+}
+
 async function addLiteralSignature(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await popup(page, /signature file/i)
     .getByRole('button', { name: /cancel/i })
     .click();
+  await useLiteral(page);
+}
+
+async function closeSignaturePopupByMask(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.mask.opacity-100').click({ position: { x: 10, y: 10 } });
+}
+
+async function useLiteral(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.signature-toolbar li', { hasText: /^text$/i }).click();
 
   const literalPopup = popup(page, /text library/i);
@@ -177,5 +213,73 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
     await expect(page.getByText(/operation timed out/i)).toBeVisible();
     await expect(page.getByText(/file uploaded successfully/i)).toBeVisible();
     expect(await readStoredOverlayCount(page, IDB_KEY.CURRENT_PDF)).toBe(0);
+    expect(await readStoredName(page, IDB_KEY.CURRENT_PDF)).toMatch(/^photo/);
+  });
+
+  test('draws the failed signature after going back and forward again', async ({ page }) => {
+    const before = await readStoredBackgroundSize(page, IDB_KEY.CURRENT_PDF);
+
+    await addLiteralSignature(page);
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await page.getByRole('button', { name: /next step/i }).click();
+
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await held;
+
+    await page.goBack();
+    await page.waitForURL('http://localhost:8081/');
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+    await expect(page.getByText(/operation timed out/i)).toBeVisible();
+
+    await page.goForward();
+    await page.waitForURL('http://localhost:8081/signature');
+    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
+
+    expect(await readStoredOverlayCount(page, IDB_KEY.CURRENT_PDF)).toBe(2);
+    await expect.poll(() => readStoredBackgroundSize(page, IDB_KEY.CURRENT_PDF)).not.toBeNull();
+    expect(await readStoredBackgroundSize(page, IDB_KEY.CURRENT_PDF)).not.toBe(before);
+  });
+});
+
+test.describe('signature merge of a new upload', { tag: [STORED_BLOB] }, () => {
+  test.beforeEach(async ({ page }) => {
+    test.slow();
+    await page.addInitScript(text => {
+      localStorage.setItem('pdf_signature_literal', JSON.stringify({ literalList: [text] }));
+    }, LITERAL);
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await setMockCurrentPDF(page, 'signed');
+    await pushRoute(page, '/signature');
+    await page.waitForURL('http://localhost:8081/signature');
+    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
+    await closeSignaturePopupByMask(page);
+  });
+
+  test('keeps one copy in the list when signing again after the merge saved in the background', async ({ page }) => {
+    await useLiteral(page);
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await page.getByRole('button', { name: /next step/i }).click();
+
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await held;
+
+    await page.goBack();
+    await page.waitForURL('http://localhost:8081/');
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(page.getByText(/file created successfully/i)).toBeVisible();
+
+    await page.goForward();
+    await page.waitForURL('http://localhost:8081/signature');
+    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
+    await useLiteral(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await page.waitForURL('http://localhost:8081/complete');
+
+    expect(await readStoredList(page, IDB_KEY.PDF_LIST)).toHaveLength(1);
   });
 });
