@@ -5,11 +5,10 @@ import { showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
 import type { Folder } from '@/types/folder';
 import type { MenuTab } from '@/types/menu';
-import type { PDF } from '@/types/pdf';
 
 interface Props {
   type: MenuTab;
-  batch: Set<PDF>;
+  batch: Set<string>;
   folderBatch: Set<Folder>;
 }
 
@@ -28,25 +27,25 @@ const { t } = useI18n();
 const isRestoring = computed(() => type !== 'file' && usePdfStore().hasRestoring);
 
 async function batchMoveToArchive() {
-  const { batchAddArchive } = usePdfStore();
+  const { batchAddArchive, documentsOf } = usePdfStore();
 
   if (folderBatch.size > 0) {
     showToast({ message: t('folder.cannot_archive'), type: 'warn' });
   }
 
   if (batch.size > 0) {
-    await batchAddArchive(batch);
+    await batchAddArchive(documentsOf(batch, 'file'));
   }
 
   emit('clearBatch');
 }
 
 async function batchMoveToTrash() {
-  const { batchAddTrash, trashFilesByFolderIds } = usePdfStore();
+  const { batchAddTrash, documentsOf, trashFilesByFolderIds } = usePdfStore();
   const promises: Promise<unknown>[] = [];
 
   if (batch.size > 0) {
-    promises.push(batchAddTrash(batch, type));
+    promises.push(batchAddTrash(documentsOf(batch, type), type));
   }
 
   if (folderBatch.size > 0) {
@@ -63,13 +62,13 @@ async function batchMoveToTrash() {
 
 async function batchReduction() {
   if (type === 'archive') {
-    const { batchReductionArchive } = usePdfStore();
+    const { batchReductionArchive, documentsOf } = usePdfStore();
 
-    await batchReductionArchive(batch);
+    await batchReductionArchive(documentsOf(batch, 'archive'));
   } else {
-    const { batchReductionTrash } = usePdfStore();
+    const { batchReductionTrash, documentsOf } = usePdfStore();
 
-    await batchReductionTrash(batch);
+    await batchReductionTrash(documentsOf(batch, 'trash'));
   }
 
   emit('clearBatch');

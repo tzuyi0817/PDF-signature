@@ -56,7 +56,8 @@ test.describe('restore while the list is saving', () => {
     await holdNextListWrite(page, IDB_KEY.PDF_LIST);
     await card.getByTitle(/#icon-ic_reduction/i).click();
     await held;
-    await selectAll.click();
+    await expect(selectAll).toBeDisabled();
+    await selectAll.dispatchEvent('click');
 
     await expect(selectAll).toHaveAttribute('aria-checked', 'false');
 
@@ -75,6 +76,29 @@ test.describe('restore while the list is saving', () => {
     await expect(card).toHaveCSS('pointer-events', 'none');
 
     const selectAll = page.getByRole('checkbox').first();
+
+    await expect(selectAll).toBeDisabled();
+    await selectAll.dispatchEvent('click');
+    await expect(selectAll).toHaveAttribute('aria-checked', 'false');
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(card).not.toHaveCSS('pointer-events', 'none');
+  });
+
+  test('clears the file tab selection while a document is restored', async ({ page }) => {
+    const card = page.locator(`li.sign-file:has-text("${name}")`);
+    const selectAll = page.getByRole('checkbox').first();
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.locator('li:has(img[alt="file icon"])').click();
+    await page.locator(`li.sign-file:has-text("${MOCK_FILES[1].name}")`).click();
+    await expect(selectAll).not.toHaveAttribute('aria-checked', 'false');
+
+    await page.locator('li:has(img[alt="archive icon"])').click();
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await card.getByTitle(/#icon-ic_reduction/i).click();
+    await held;
+    await page.locator('li:has(img[alt="file icon"])').click();
 
     await selectAll.click();
     await expect(selectAll).toHaveAttribute('aria-checked', 'false');

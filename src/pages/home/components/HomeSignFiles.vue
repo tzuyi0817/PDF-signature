@@ -34,7 +34,7 @@ const currentFile = ref<PDF | null>(null);
 const isShowMoveModal = ref(false);
 const singleMovePdfIds = ref<Set<string>>(new Set());
 const movingFolderIds = ref<Set<string>>(new Set());
-const batch = new Set<PDF>();
+const batch = new Set<string>();
 const folderBatch = new Set<Folder>();
 const { t } = useI18n();
 const { deleteTrash, batchDeleteTrash } = usePdfStore();
@@ -63,17 +63,6 @@ const filteredFolders = computed(() => {
   const target = props.keyword.toLowerCase();
 
   return props.folders.filter(({ name }) => name.toLowerCase().includes(target));
-});
-
-/** 批次選取的 PDF ID 集合 */
-const batchPdfIds = computed(() => {
-  const ids = new Set<string>();
-
-  for (const pdf of batch) {
-    ids.add(pdf.PDFId);
-  }
-
-  return ids;
 });
 
 const hasSearchResults = computed(() => filteredFiles.value.length > 0 || filteredFolders.value.length > 0);
@@ -121,7 +110,7 @@ function deleteFile() {
     deleteTrash(currentFile.value.PDFId);
     selectFile(currentFile.value, false);
   } else {
-    batchDeleteTrash(batch);
+    batchDeleteTrash(usePdfStore().documentsOf(batch, props.type));
     clearBatch();
   }
 
@@ -130,9 +119,9 @@ function deleteFile() {
 
 function selectFile(file: PDF, isSelected: boolean) {
   if (isSelected) {
-    batch.add(file);
+    batch.add(file.PDFId);
   } else {
-    batch.delete(file);
+    batch.delete(file.PDFId);
   }
 
   updateSelectAll();
@@ -151,8 +140,8 @@ function onCheckboxChange() {
     return;
   }
 
-  for (const file of props.list) {
-    batch.add(file);
+  for (const { PDFId } of props.list) {
+    batch.add(PDFId);
   }
 
   for (const folder of props.folders ?? []) {
@@ -192,7 +181,7 @@ async function updateSelectAll() {
 }
 
 function openMoveModal() {
-  singleMovePdfIds.value = batchPdfIds.value;
+  singleMovePdfIds.value = new Set(batch);
   movingFolderIds.value = batchFolderIds.value;
   isShowMoveModal.value = true;
 }
@@ -218,7 +207,7 @@ function closeMoveModal() {
 function onFileStartDrag(file: PDF, event: DragEvent) {
   startItemDrag(
     event,
-    batch.has(file),
+    batch.has(file.PDFId),
     { pdfIds: [file.PDFId], folderIds: [] },
     { label: file.name, icon: 'file_item' },
   );
@@ -242,7 +231,7 @@ function startItemDrag(event: DragEvent, isInBatch: boolean, single: DragMovePay
     return;
   }
 
-  const pdfIds = [...batch].map(({ PDFId }) => PDFId);
+  const pdfIds = [...batch];
   const folderIds = [...folderBatch].map(({ folderId }) => folderId);
 
   startDragMove(
@@ -265,7 +254,7 @@ onActivated(updateSelectAll);
         >
           <checkbox
             v-model="isSelectAll"
-            :disabled="isRestoring"
+            :disabled="isRestoring && isSelectAll === false"
             @change="onCheckboxChange"
           />
         </div>

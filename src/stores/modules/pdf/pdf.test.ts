@@ -373,6 +373,15 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store.latestVersion(held).name).toBe('signed');
     });
 
+    it('依 id 取出仍在來源清單中的版本', async () => {
+      const { store } = await updateHeldDocument();
+
+      await store.addPDF(createDocument({ PDFId: 'doc-2', name: 'other' }));
+
+      expect([...store.documentsOf(new Set(['doc-1', 'missing']), 'file')].map(({ name }) => name)).toEqual(['signed']);
+      expect(store.documentsOf(new Set(['doc-1']), 'archive').size).toBe(0);
+    });
+
     it('更新寫入失敗時，封存的仍是原本的版本', async () => {
       const store = usePdfStore();
 

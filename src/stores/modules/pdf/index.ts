@@ -46,6 +46,11 @@ export const usePdfStore = defineStore('pdf', {
     isRestoring: () => (id: string) => restoringIds.has(id),
     hasRestoring: () => restoringIds.size > 0,
     latestVersion: () => (PDF: PDF) => latestOf(toRaw(PDF)),
+    documentsOf: state => (ids: Set<string>, type: MenuTab) => {
+      const lists = { file: state.PDFList, archive: state.archiveList, trash: state.trashList };
+
+      return new Set(lists[type].filter(({ PDFId }) => ids.has(PDFId)));
+    },
   },
   actions: {
     async getCurrentPDF() {
