@@ -366,7 +366,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
     });
 
-    it('寫入簽署結果時蓋上存檔時間，基準版本留在開啟時那一版，直到清單寫入成功', async () => {
+    it('寫入簽署結果時只蓋上存檔時間，不改動基準版本', async () => {
       const store = usePdfStore();
 
       await store.setCurrentPDF(createDocument({ updateDate: 100, basedOn: 100 }));

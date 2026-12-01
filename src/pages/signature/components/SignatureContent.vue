@@ -12,6 +12,7 @@ import { useConfigStore, usePdfStore } from '@/stores';
 import { sleep } from '@/utils/common';
 import { createThumbnail } from '@/utils/image';
 import {
+  baseVersionOf,
   collectOverlays,
   createEditingBackground,
   hasOriginalPDF,
@@ -68,13 +69,6 @@ let mergeGeneration = 0;
 let isMergeCommitting = false;
 let pendingMerge: { base: PDF; file: PDF } | null = null;
 let isUnmounted = false;
-
-/** 簽署前的文件基於清單中的哪一版：清單那份就是它上次存進去的版本時取它，否則取開啟時記下的那一版 */
-function baseVersionOf(base: PDF, list: PDF[]) {
-  const listed = list.find(({ PDFId }) => PDFId === base.PDFId);
-
-  return listed?.updateDate === base.updateDate ? base.updateDate : base.basedOn;
-}
 
 function needsBackground(document: PDF): document is PDF & { data: File } {
   return hasOriginalPDF(document) && Boolean(document.overlays?.length) && !document.background;

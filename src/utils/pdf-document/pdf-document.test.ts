@@ -3,6 +3,7 @@ import { inspectPdf } from '../pdf-export/testing/inspect';
 import { createPng } from '../pdf-export/testing/png';
 import { createSourcePdf, PAGE_TEXTS, readEncryptedSource, SOURCE_PASSWORD } from '../pdf-export/testing/source';
 import {
+  baseVersionOf,
   collectOverlays,
   createEditingBackground,
   OVERLAY_DPI,
@@ -171,5 +172,30 @@ describe('編輯用底圖與儲存的文件', () => {
     expect(stored).toEqual(document);
     expect('background' in stored).toBe(false);
     expect('basedOn' in stored).toBe(false);
+  });
+});
+
+describe('baseVersionOf', () => {
+  const base: PDF = { PDFId: 'doc-1', name: 'contract', pages: 1, updateDate: 500, basedOn: 100 };
+
+  function listed(updateDate: number): PDF {
+    return { PDFId: 'doc-1', name: 'contract', pages: 1, updateDate };
+  }
+
+  it('清單那份就是目前文件上次存進去的版本時，以它作為基準', () => {
+    expect(baseVersionOf(base, [listed(500)])).toBe(500);
+  });
+
+  it('清單那份是其他版本時，以開啟時的版本作為基準', () => {
+    expect(baseVersionOf(base, [listed(100)])).toBe(100);
+    expect(baseVersionOf(base, [listed(600)])).toBe(100);
+  });
+
+  it('清單沒有這份文件時，以開啟時的版本作為基準', () => {
+    expect(baseVersionOf(base, [{ ...listed(500), PDFId: 'doc-2' }])).toBe(100);
+  });
+
+  it('沒有開啟時的版本且清單那份不是上次存進去的版本時，沒有基準', () => {
+    expect(baseVersionOf({ ...base, basedOn: undefined }, [listed(100)])).toBeUndefined();
   });
 });
