@@ -88,7 +88,7 @@ async function editFile() {
   try {
     const [document] = await Promise.all([hasOriginalPDF(file) ? reopenSigned(file) : reopenLegacy(), sleep(300)]);
 
-    await setCurrentPDF(document);
+    await setCurrentPDF({ ...document, basedOn: file.updateDate });
     router.push({ name: 'signature' });
   } finally {
     toggleLoading({ isShow: false });

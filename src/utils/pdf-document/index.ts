@@ -92,6 +92,7 @@ export function toStoredDocument(pdf: PDF): PDF {
   const stored = { ...pdf };
 
   delete stored.background;
+  delete stored.basedOn;
 
   return stored;
 }
