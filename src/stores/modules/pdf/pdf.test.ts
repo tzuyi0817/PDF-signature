@@ -458,6 +458,108 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual(expected);
       expect((idb.get(key) as PDF[]).map(({ PDFId, name }) => ({ PDFId, name }))).toEqual(expected);
     });
+
+    describe.each([
+      ['新版在前', [200, 100]],
+      ['舊版在前', [100, 200]],
+    ] as const)('舊資料同一 id 有兩份且%s', (_order, dates) => {
+      const ids = new Set(['doc-1', 'other']);
+
+      it.each([
+        [
+          '批次封存',
+          'PDFList',
+          'archiveList',
+          IDB_KEY.ARCHIVE_LIST,
+          (store: Store) => store.batchAddArchive(store.documentsOf(ids, 'file')),
+        ],
+        [
+          '批次丟垃圾桶',
+          'PDFList',
+          'trashList',
+          IDB_KEY.TRASH_LIST,
+          (store: Store) => store.batchAddTrash(store.documentsOf(ids, 'file'), 'file'),
+        ],
+        [
+          '從封存批次丟垃圾桶',
+          'archiveList',
+          'trashList',
+          IDB_KEY.TRASH_LIST,
+          (store: Store) => store.batchAddTrash(store.documentsOf(ids, 'archive'), 'archive'),
+        ],
+        [
+          '刪除所在資料夾',
+          'PDFList',
+          'trashList',
+          IDB_KEY.TRASH_LIST,
+          (store: Store) => store.trashFilesByFolderIds(new Set(['f1'])),
+        ],
+      ] as const)('%s只留下 updateDate 較新的那份', async (_, source, listName, key, move) => {
+        const store = usePdfStore();
+        const [first, second] = dates.map(updateDate =>
+          createDocument({ name: `v${updateDate}`, updateDate, folderId: 'f1' }),
+        );
+
+        store[source] = [first, createDocument({ PDFId: 'other', folderId: 'f1' }), second];
+        await move(store);
+
+        const namesOf = (list: PDF[]) => list.filter(({ PDFId }) => PDFId === 'doc-1').map(({ name }) => name);
+
+        expect(namesOf(store[source])).toEqual([]);
+        expect(namesOf(store[listName])).toEqual(['v200']);
+        expect(namesOf(idb.get(key) as PDF[])).toEqual(['v200']);
+      });
+    });
+
+    describe.each([
+      ['新版在前', [200, 100]],
+      ['舊版在前', [100, 200]],
+    ] as const)('載入時同一 id 有兩份且%s', (_order, dates) => {
+      const seed = (key: string) => {
+        const [first, second] = dates.map(updateDate => createDocument({ name: `v${updateDate}`, updateDate }));
+
+        idb.set(key, [first, createDocument({ PDFId: 'other' }), second]);
+      };
+
+      it.each([
+        ['getPDF', IDB_KEY.PDF_LIST, 'PDFList', (store: Store) => store.getPDF()],
+        ['getArchive', IDB_KEY.ARCHIVE_LIST, 'archiveList', (store: Store) => store.getArchive()],
+        ['getTrash', IDB_KEY.TRASH_LIST, 'trashList', (store: Store) => store.getTrash()],
+      ] as const)('%s 只留下 updateDate 較新的那份，不改寫 IDB', async (_, key, listName, load) => {
+        const store = usePdfStore();
+
+        seed(key);
+        await load(store);
+
+        expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
+          { PDFId: 'doc-1', name: 'v200' },
+          { PDFId: 'other', name: 'contract' },
+        ]);
+        expect(idb.get(key)).toHaveLength(3);
+      });
+
+      it('封存載入後的文件，搬走的是較新的那份', async () => {
+        const store = usePdfStore();
+
+        seed(IDB_KEY.PDF_LIST);
+        await store.getPDF();
+        await store.addArchive(store.PDFList[0]);
+
+        expect(store.archiveList.map(({ name }) => name)).toEqual(['v200']);
+        expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['other']);
+      });
+
+      it('從垃圾桶還原載入後的文件，檔案清單只有一份', async () => {
+        const store = usePdfStore();
+
+        seed(IDB_KEY.TRASH_LIST);
+        await store.getTrash();
+        await store.batchReductionTrash(store.documentsOf(new Set(['doc-1']), 'trash'));
+
+        expect(store.PDFList.map(({ name }) => name)).toEqual(['v200']);
+        expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['other']);
+      });
+    });
   });
 
   describe('從封存與垃圾桶還原', () => {
