@@ -106,12 +106,14 @@ export const usePdfStore = defineStore('pdf', {
       this.currentPDF = next;
     },
     /** 寫入一次簽署的結果：新的 overlay 排在既有的之後（既有的不動），並更新第一頁縮圖；原始檔保留 */
-    async setCurrentPDFSignResult({ overlays, thumbnail }: SignResult) {
+    async setCurrentPDFSignResult({ overlays, thumbnail }: SignResult, updateDate = Date.now()) {
       const signed = {
         ...this.currentPDF,
         overlays: [...(this.currentPDF.overlays ?? []), ...overlays],
         thumbnail,
         background: undefined,
+        updateDate,
+        basedOn: updateDate,
       };
 
       await setIdb(IDB_KEY.CURRENT_PDF, signed);
@@ -156,8 +158,9 @@ export const usePdfStore = defineStore('pdf', {
         throw error;
       }
     },
-    async updatePDF(PDF: PDF) {
-      const previous = this.PDFList.find(item => item.PDFId === PDF.PDFId);
+    async updatePDF(PDF: PDF, basedOn: number | undefined) {
+      const found = this.PDFList.find(item => item.PDFId === PDF.PDFId);
+      const previous = found && basedOn !== undefined && found.updateDate <= basedOn ? found : undefined;
 
       if (!previous) {
         const PDFId = crypto.randomUUID();

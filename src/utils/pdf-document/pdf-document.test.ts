@@ -166,9 +166,10 @@ describe('編輯用底圖與儲存的文件', () => {
 
   it('存回清單的文件保留原始檔與 overlay，不帶編輯用底圖', async () => {
     const document = { ...toDocument(await createSourcePdf()), overlays: [createStoredOverlay(1)] };
-    const stored = toStoredDocument({ ...document, background: new File(['background'], 'contract.pdf') });
+    const stored = toStoredDocument({ ...document, background: new File(['background'], 'contract.pdf'), basedOn: 1 });
 
     expect(stored).toEqual(document);
     expect('background' in stored).toBe(false);
+    expect('basedOn' in stored).toBe(false);
   });
 });

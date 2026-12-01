@@ -33,6 +33,8 @@ export interface PDF extends P {
   password?: string;
   /** 重新編輯用的底圖（原始檔加上既有 overlay）；只在編輯期間存在於目前文件上，不會存回清單 */
   background?: File;
+  /** 目前文件是從清單中哪一版（該版的 updateDate）開啟或最後存成的；只存在於目前文件上，不會存回清單 */
+  basedOn?: number;
   trashDate?: number;
   isUpdate?: boolean;
   height?: number;

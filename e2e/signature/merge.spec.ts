@@ -110,6 +110,15 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
     await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
   });
 
+  test('updates the opened document in place instead of saving a copy', async ({ page }) => {
+    await addLiteralSignature(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await page.waitForURL('http://localhost:8081/complete');
+
+    expect(await readStoredIds(page, IDB_KEY.PDF_LIST)).toEqual([MOCK_SIGNED_FILE.PDFId]);
+  });
+
   test('keeps the stored document unsigned when saving to the list fails', async ({ page }) => {
     await addLiteralSignature(page);
     await failNthWrite(page, 2);

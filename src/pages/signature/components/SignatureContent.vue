@@ -140,7 +140,7 @@ async function mergeFile() {
         await setCurrentPDFSignResult({ overlays, thumbnail });
 
         // 原始檔留在文件上，下載與預覽都從「原始檔 + overlay」產生
-        pendingMerge = { base, file: { ...toStoredDocument(currentPDF.value), updateDate: Date.now() } };
+        pendingMerge = { base, file: toStoredDocument(currentPDF.value) };
       }
 
       const { base, file } = pendingMerge;
@@ -150,7 +150,7 @@ async function mergeFile() {
 
       try {
         if (isUpdate) {
-          await updatePDF(file);
+          await updatePDF(file, base.basedOn);
         } else {
           await addPDF(file);
         }

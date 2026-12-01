@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { hasOriginalPDF } from '@/utils/pdf-document';
+import { hasOriginalPDF, toStoredDocument } from '@/utils/pdf-document';
 import { useFolderStore } from '../folder';
 import { usePdfStore } from '.';
 import type { PDF, StoredOverlay } from '@/types/pdf';
@@ -265,7 +265,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       await store.addPDF(createDocument());
       setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
 
-      await expect(store.updatePDF(createDocument({ name: 'renamed' }))).rejects.toThrow('QuotaExceededError');
+      await expect(store.updatePDF(createDocument({ name: 'renamed' }), 1)).rejects.toThrow('QuotaExceededError');
 
       expect(store.PDFList.map(({ name }) => name)).toEqual(['contract']);
     });
@@ -275,7 +275,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
 
       useFolderStore().folderList = [{ folderId: 'moved', name: 'M', parentId: null, createDate: 0, updateDate: 0 }];
       await store.addPDF(createDocument({ folderId: 'moved' }));
-      await store.updatePDF(createDocument({ name: 'signed', folderId: 'deleted' }));
+      await store.updatePDF(createDocument({ name: 'signed', folderId: 'deleted' }), 1);
 
       expect(store.PDFList.map(({ name, folderId }) => ({ name, folderId }))).toEqual([
         { name: 'signed', folderId: 'moved' },
@@ -290,7 +290,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       await store.addPDF(createDocument({ folderId: 'moved' }));
       setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
 
-      await expect(store.updatePDF(createDocument({ name: 'signed', folderId: 'deleted' }))).rejects.toThrow(
+      await expect(store.updatePDF(createDocument({ name: 'signed', folderId: 'deleted' }), 1)).rejects.toThrow(
         'QuotaExceededError',
       );
       expect(store.PDFList.map(({ name, folderId }) => ({ name, folderId }))).toEqual([
@@ -303,7 +303,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
 
       store.archiveList = [createDocument()];
       await store.addPDF(createDocument({ PDFId: 'other' }));
-      await store.updatePDF(createDocument({ name: 'signed' }));
+      await store.updatePDF(createDocument({ name: 'signed' }), 1);
 
       const [saved] = store.PDFList;
 
@@ -317,7 +317,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       const store = usePdfStore();
 
       await store.setCurrentPDF(createDocument({ isUpdate: true }));
-      await store.updatePDF(createDocument({ name: 'signed', isUpdate: true }));
+      await store.updatePDF(createDocument({ name: 'signed', isUpdate: true }), 1);
 
       const [saved] = store.PDFList;
 
@@ -336,6 +336,68 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
     });
   });
 
+  describe('目前文件基於清單中的哪一版', () => {
+    it.each([
+      ['比清單那份舊', 100],
+      ['沒有記錄', undefined],
+    ])('基準版本%s時，以新的 id 另存，不覆蓋清單那份', async (_, basedOn) => {
+      const store = usePdfStore();
+
+      await store.addPDF(createDocument({ name: 'v200', updateDate: 200 }));
+      await store.setCurrentPDF(createDocument({ name: 'v100', updateDate: 999, isUpdate: true }));
+      await store.updatePDF(createDocument({ name: 'v100-signed', updateDate: 1000 }), basedOn);
+
+      const [saved, kept] = store.PDFList;
+
+      expect(store.PDFList).toHaveLength(2);
+      expect(kept).toMatchObject({ PDFId: 'doc-1', name: 'v200' });
+      expect(saved.PDFId).not.toBe('doc-1');
+      expect(saved.name).toBe('v100-signed');
+      expect(store.currentPDF.PDFId).toBe(saved.PDFId);
+      expect((idb.get(IDB_KEY.PDF_LIST) as PDF[]).map(({ name }) => name)).toEqual(['v100-signed', 'v200']);
+    });
+
+    it('基準版本等於清單那份時覆蓋它', async () => {
+      const store = usePdfStore();
+
+      await store.addPDF(createDocument({ name: 'v200', updateDate: 200 }));
+      await store.updatePDF(createDocument({ name: 'signed', updateDate: 1000 }), 200);
+
+      expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
+    });
+
+    it('寫入簽署結果時，蓋上存檔時間並以它作為基準版本', async () => {
+      const store = usePdfStore();
+
+      await store.setCurrentPDF(createDocument({ updateDate: 100, basedOn: 100 }));
+      await store.setCurrentPDFSignResult({ overlays: [createOverlay(1)], thumbnail: new Blob(['thumbnail']) }, 500);
+
+      expect(store.currentPDF).toMatchObject({ updateDate: 500, basedOn: 500 });
+      expect(idb.get(IDB_KEY.CURRENT_PDF)).toMatchObject({ updateDate: 500, basedOn: 500 });
+    });
+
+    it.each([
+      ['舊版在前', [100, 200]],
+      ['新版在前', [200, 100]],
+    ])('升級前在%s的重複資料中開啟舊版，升級後存檔仍保留較新的那份', async (_, dates) => {
+      const store = usePdfStore();
+      const [first, second] = dates.map(updateDate => createDocument({ name: `v${updateDate}`, updateDate }));
+
+      idb.set(IDB_KEY.PDF_LIST, [first, second]);
+      idb.set(IDB_KEY.CURRENT_PDF, createDocument({ name: 'v100', updateDate: 999, isUpdate: true }));
+      await Promise.all([store.getPDF(), store.getCurrentPDF()]);
+
+      const base = store.currentPDF;
+
+      await store.setCurrentPDFSignResult({ overlays: [createOverlay(1)], thumbnail: new Blob(['thumbnail']) });
+      await store.updatePDF(toStoredDocument(store.currentPDF), base.basedOn);
+
+      expect(store.PDFList.find(({ PDFId }) => PDFId === 'doc-1')?.name).toBe('v200');
+      expect(store.PDFList).toHaveLength(2);
+      expect((idb.get(IDB_KEY.PDF_LIST) as PDF[]).some(item => 'basedOn' in item)).toBe(false);
+    });
+  });
+
   describe('握著更新前的文件', () => {
     type Store = ReturnType<typeof usePdfStore>;
 
@@ -346,7 +408,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
 
       const [held] = store.PDFList;
 
-      await store.updatePDF(createDocument({ name: 'signed', overlays: [createOverlay(1)] }));
+      await store.updatePDF(createDocument({ name: 'signed', overlays: [createOverlay(1)] }), 1);
 
       return { store, held };
     }
@@ -390,7 +452,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       const [held] = store.PDFList;
 
       setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
-      await expect(store.updatePDF(createDocument({ name: 'signed' }))).rejects.toThrow('QuotaExceededError');
+      await expect(store.updatePDF(createDocument({ name: 'signed' }), 1)).rejects.toThrow('QuotaExceededError');
       await store.batchAddArchive(new Set([held]));
 
       expect((idb.get(IDB_KEY.ARCHIVE_LIST) as PDF[]).map(({ name }) => name)).toEqual(['contract']);
@@ -412,7 +474,7 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
           }),
       );
 
-      const updating = store.updatePDF(createDocument({ name: 'signed' }));
+      const updating = store.updatePDF(createDocument({ name: 'signed' }), 1);
 
       await store.moveFilesToFolder(new Set(['doc-1']), 'target');
       write.fail?.(new Error('QuotaExceededError'));
