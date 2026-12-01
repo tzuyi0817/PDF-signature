@@ -40,6 +40,18 @@ function latestOf(item: PDF): PDF {
   return next ? latestOf(next) : item;
 }
 
+function newestPerId(items: Iterable<PDF>): PDF[] {
+  const newest = new Map<string, PDF>();
+
+  for (const item of items) {
+    const PDF = latestOf(toRaw(item));
+    const kept = newest.get(PDF.PDFId);
+
+    if (!kept || PDF.updateDate > kept.updateDate) newest.set(PDF.PDFId, PDF);
+  }
+  return [...newest.values()];
+}
+
 export const usePdfStore = defineStore('pdf', {
   state: (): PDFStore => ({ ...defaultState, PDFList: [], archiveList: [], trashList: [] }),
   getters: {
@@ -123,9 +135,11 @@ export const usePdfStore = defineStore('pdf', {
 
       if (!PDFList) return;
 
-      this.PDFList = PDFList;
+      const unique = newestPerId(PDFList);
 
-      return PDFList;
+      this.PDFList = unique;
+
+      return unique;
     },
     addPDF(PDF: PDF) {
       return this.addPDFs([PDF]);
@@ -196,9 +210,11 @@ export const usePdfStore = defineStore('pdf', {
 
       if (!archiveList) return;
 
-      this.archiveList = archiveList;
+      const unique = newestPerId(archiveList);
 
-      return archiveList;
+      this.archiveList = unique;
+
+      return unique;
     },
     addArchive(PDF: PDF) {
       const latest = latestOf(toRaw(PDF));
@@ -209,9 +225,7 @@ export const usePdfStore = defineStore('pdf', {
       return this.updateArchiveIdb();
     },
     batchAddArchive(PDFList: Set<PDF>) {
-      for (const item of PDFList) {
-        const PDF = latestOf(toRaw(item));
-
+      for (const PDF of newestPerId(PDFList)) {
         this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
         this.archiveList = [PDF, ...this.archiveList.filter(({ PDFId }) => PDFId !== PDF.PDFId)];
       }
@@ -235,9 +249,11 @@ export const usePdfStore = defineStore('pdf', {
 
       if (!trashList) return;
 
-      this.trashList = trashList;
+      const unique = newestPerId(trashList);
 
-      return trashList;
+      this.trashList = unique;
+
+      return unique;
     },
     addTrash(PDF: PDF, type?: MenuTab) {
       const latest = latestOf(toRaw(PDF));
@@ -253,9 +269,7 @@ export const usePdfStore = defineStore('pdf', {
       return this.updateTrashIdb();
     },
     batchAddTrash(PDFList: Set<PDF>, type: MenuTab) {
-      for (const item of PDFList) {
-        const PDF = latestOf(toRaw(item));
-
+      for (const PDF of newestPerId(PDFList)) {
         if (type === 'file') {
           this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
         }
