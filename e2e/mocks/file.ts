@@ -24,6 +24,7 @@ interface ConfigStoreModule {
 
 interface IdbModule {
   getIdb: <T>(key: IDBValidKey) => Promise<T | undefined>;
+  setIdb: <T>(key: IDBValidKey, value: T) => Promise<void>;
 }
 
 /** 完成頁要預覽的文件種類 */
@@ -268,6 +269,24 @@ export async function readStoredIds(page: Page, key: string) {
 
     return ((await getIdb<PDF[]>(idbKey)) ?? []).map(({ PDFId }) => PDFId);
   }, key);
+}
+
+/** 改寫 IndexedDB 中某份清單裡一份文件的 updateDate，模擬另一個分頁存過較新的版本 */
+export async function setStoredUpdateDate(page: Page, key: string, id: string, updateDate: number) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  return page.evaluate(
+    async ([idbKey, PDFId, date]) => {
+      const { getIdb, setIdb } = await importModule<IdbModule>('/src/utils/idb.ts');
+      const list = (await getIdb<PDF[]>(idbKey)) ?? [];
+
+      await setIdb(
+        idbKey,
+        list.map(document => (document.PDFId === PDFId ? { ...document, updateDate: date } : document)),
+      );
+    },
+    [key, id, updateDate] as const,
+  );
 }
 
 /** 在頁面內把清單中的一份文件封存，模擬使用者在首頁按封存 */

@@ -113,7 +113,6 @@ export const usePdfStore = defineStore('pdf', {
         thumbnail,
         background: undefined,
         updateDate,
-        basedOn: updateDate,
       };
 
       await setIdb(IDB_KEY.CURRENT_PDF, signed);

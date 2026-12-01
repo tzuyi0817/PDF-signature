@@ -366,14 +366,14 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
     });
 
-    it('寫入簽署結果時，蓋上存檔時間並以它作為基準版本', async () => {
+    it('寫入簽署結果時蓋上存檔時間，基準版本留在開啟時那一版，直到清單寫入成功', async () => {
       const store = usePdfStore();
 
       await store.setCurrentPDF(createDocument({ updateDate: 100, basedOn: 100 }));
       await store.setCurrentPDFSignResult({ overlays: [createOverlay(1)], thumbnail: new Blob(['thumbnail']) }, 500);
 
-      expect(store.currentPDF).toMatchObject({ updateDate: 500, basedOn: 500 });
-      expect(idb.get(IDB_KEY.CURRENT_PDF)).toMatchObject({ updateDate: 500, basedOn: 500 });
+      expect(store.currentPDF).toMatchObject({ updateDate: 500, basedOn: 100 });
+      expect(idb.get(IDB_KEY.CURRENT_PDF)).toMatchObject({ updateDate: 500, basedOn: 100 });
     });
 
     it.each([
