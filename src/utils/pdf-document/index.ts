@@ -96,3 +96,10 @@ export function toStoredDocument(pdf: PDF): PDF {
 
   return stored;
 }
+
+/** 簽署前的文件基於清單中的哪一版：清單那份就是它上次存進去的版本時取它，否則取開啟時記下的那一版 */
+export function baseVersionOf(base: PDF, list: readonly PDF[]) {
+  const listed = list.find(({ PDFId }) => PDFId === base.PDFId);
+
+  return listed?.updateDate === base.updateDate ? base.updateDate : base.basedOn;
+}
