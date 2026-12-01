@@ -38,6 +38,21 @@ const { t } = useI18n();
 const { deleteTrash, batchDeleteTrash } = usePdfStore();
 const { isShowWarnPopup, Popup, toggleWarnPopup } = useWarnPopup();
 const { startDragMove } = useDragMove();
+const {
+  batch,
+  folderBatch,
+  visibleBatch,
+  visibleFolderBatch,
+  hasSelection,
+  isSelectAll,
+  selectFile,
+  selectFolder,
+  clearBatch,
+  clearVisible,
+} = useBatchSelection({
+  fileIds: () => filteredFiles.value.map(({ PDFId }) => PDFId),
+  folderIds: () => filteredFolders.value.map(({ folderId }) => folderId),
+});
 
 const isRestoring = computed(() => usePdfStore().hasRestoring);
 
@@ -61,11 +76,6 @@ const filteredFolders = computed(() => {
 });
 
 const hasSearchResults = computed(() => filteredFiles.value.length > 0 || filteredFolders.value.length > 0);
-
-const { batch, folderBatch, hasSelection, isSelectAll, selectFile, selectFolder, clearBatch } = useBatchSelection({
-  fileIds: () => filteredFiles.value.map(({ PDFId }) => PDFId),
-  folderIds: () => filteredFolders.value.map(({ folderId }) => folderId),
-});
 
 function changeShowStatus(status: FileShowStatus) {
   showStatus.value = status;
@@ -99,8 +109,10 @@ function deleteFile() {
     deleteTrash(currentFile.value.PDFId);
     selectFile(currentFile.value.PDFId, false);
   } else {
-    batchDeleteTrash(usePdfStore().documentsOf(batch, props.type));
-    clearBatch();
+    const documents = usePdfStore().documentsOf(visibleBatch.value, props.type);
+
+    clearVisible();
+    batchDeleteTrash(documents);
   }
 
   closeWarnPopup();
@@ -113,8 +125,8 @@ function onCheckboxChange() {
 }
 
 function openMoveModal() {
-  singleMovePdfIds.value = new Set(batch);
-  movingFolderIds.value = new Set(folderBatch);
+  singleMovePdfIds.value = new Set(visibleBatch.value);
+  movingFolderIds.value = new Set(visibleFolderBatch.value);
   isShowMoveModal.value = true;
 }
 
@@ -128,12 +140,14 @@ function openFolderMoveModal(folder: Folder) {
   singleMovePdfIds.value = new Set();
   movingFolderIds.value = new Set([folder.folderId]);
   isShowMoveModal.value = true;
-  clearBatch();
 }
 
 function closeMoveModal() {
   isShowMoveModal.value = false;
-  clearBatch();
+}
+
+function onMovedByModal() {
+  deselect({ pdfIds: [...singleMovePdfIds.value], folderIds: [...movingFolderIds.value] });
 }
 
 function onFileStartDrag(file: PDF, event: DragEvent) {
@@ -154,24 +168,28 @@ function onFolderStartDrag(folder: Folder, event: DragEvent) {
   );
 }
 
-/** 拖曳來源若在批次選取內，改為拖曳整個批次選取；移動成功後清除批次選取，避免選取集合殘留已移動的項目 */
+/** 拖曳來源若在批次選取內，改為拖曳整個可見的批次選取；移動成功後只取消被移動項目的勾選 */
 function startItemDrag(event: DragEvent, isInBatch: boolean, single: DragMovePayload, preview: DragMovePreview) {
-  const total = batch.size + folderBatch.size;
+  const pdfIds = [...visibleBatch.value];
+  const folderIds = [...visibleFolderBatch.value];
+  const total = pdfIds.length + folderIds.length;
 
   if (!isInBatch || total <= 1) {
-    startDragMove(event, single, preview, clearBatch);
+    startDragMove(event, single, preview, () => deselect(single));
     return;
   }
-
-  const pdfIds = [...batch];
-  const folderIds = [...folderBatch];
 
   startDragMove(
     event,
     { pdfIds, folderIds },
     { label: t('folder.items_count', { count: total }), icon: folderIds.length > 0 ? 'folder' : 'file_item' },
-    clearBatch,
+    () => deselect({ pdfIds, folderIds }),
   );
+}
+
+function deselect({ pdfIds, folderIds }: DragMovePayload) {
+  for (const id of pdfIds) selectFile(id, false);
+  for (const id of folderIds) selectFolder(id, false);
 }
 
 defineExpose({ hasSelection, clearBatch });
@@ -194,9 +212,9 @@ defineExpose({ hasSelection, clearBatch });
         <batch-operation
           v-if="isSelectAll"
           :type
-          :batch
-          :folder-batch="folderBatch"
-          @clear-batch="clearBatch"
+          :batch="visibleBatch"
+          :folder-batch="visibleFolderBatch"
+          @clear-batch="clearVisible"
           @open-warn-popup="openWarnPopup"
           @batch-move-to-folder="openMoveModal"
         />
@@ -320,6 +338,7 @@ defineExpose({ hasSelection, clearBatch });
       v-if="isShowMoveModal"
       :pdf-ids="singleMovePdfIds"
       :moving-folder-ids="movingFolderIds"
+      @moved="onMovedByModal"
       @close="closeMoveModal"
     />
   </div>

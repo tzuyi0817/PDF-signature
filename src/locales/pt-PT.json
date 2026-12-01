@@ -27,6 +27,7 @@
     "delete": "Eliminar pasta",
     "deleted": "Pasta eliminada",
     "items_count": "{count} itens",
+    "move_failed": "Falha ao mover",
     "move_here": "Mover para aqui",
     "move_to": "Mover para pasta",
     "moved": "Movido com sucesso",

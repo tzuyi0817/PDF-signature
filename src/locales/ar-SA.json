@@ -27,6 +27,7 @@
     "delete": "حذف المجلد",
     "deleted": "تم حذف المجلد",
     "items_count": "{count} عناصر",
+    "move_failed": "تعذّر النقل",
     "move_here": "نقل إلى هنا",
     "move_to": "نقل إلى مجلد",
     "moved": "تم النقل بنجاح",

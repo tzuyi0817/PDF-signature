@@ -27,49 +27,52 @@ const isRestoring = computed(() => type !== 'file' && usePdfStore().hasRestoring
 
 async function batchMoveToArchive() {
   const { batchAddArchive, documentsOf } = usePdfStore();
+  const documents = documentsOf(batch, 'file');
 
   if (folderBatch.size > 0) {
     showToast({ message: t('folder.cannot_archive'), type: 'warn' });
   }
 
-  if (batch.size > 0) {
-    await batchAddArchive(documentsOf(batch, 'file'));
-  }
-
   emit('clearBatch');
+
+  if (documents.size > 0) {
+    await batchAddArchive(documents);
+  }
 }
 
 async function batchMoveToTrash() {
   const { batchAddTrash, documentsOf, trashFilesByFolderIds } = usePdfStore();
+  const documents = documentsOf(batch, type);
+  const folderIds = new Set(folderBatch);
   const promises: Promise<unknown>[] = [];
 
-  if (batch.size > 0) {
-    promises.push(batchAddTrash(documentsOf(batch, type), type));
+  emit('clearBatch');
+
+  if (documents.size > 0) {
+    promises.push(batchAddTrash(documents, type));
   }
 
-  if (folderBatch.size > 0) {
+  if (folderIds.size > 0) {
     const { batchDeleteFolders } = useFolderStore();
-    const { deletedIds, promise } = batchDeleteFolders(new Set(folderBatch));
+    const { deletedIds, promise } = batchDeleteFolders(folderIds);
 
     promises.push(trashFilesByFolderIds(deletedIds), promise);
   }
 
   await Promise.all(promises);
-  emit('clearBatch');
 }
 
 async function batchReduction() {
-  if (type === 'archive') {
-    const { batchReductionArchive, documentsOf } = usePdfStore();
-
-    await batchReductionArchive(documentsOf(batch, 'archive'));
-  } else {
-    const { batchReductionTrash, documentsOf } = usePdfStore();
-
-    await batchReductionTrash(documentsOf(batch, 'trash'));
-  }
+  const { batchReductionArchive, batchReductionTrash, documentsOf } = usePdfStore();
+  const documents = documentsOf(batch, type);
 
   emit('clearBatch');
+
+  if (type === 'archive') {
+    await batchReductionArchive(documents);
+  } else {
+    await batchReductionTrash(documents);
+  }
 }
 </script>
 

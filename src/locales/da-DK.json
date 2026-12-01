@@ -27,6 +27,7 @@
     "delete": "Slet mappe",
     "deleted": "Mappe slettet",
     "items_count": "{count} elementer",
+    "move_failed": "Flytningen mislykkedes",
     "move_here": "Flyt hertil",
     "move_to": "Flyt til mappe",
     "moved": "Flyttet",

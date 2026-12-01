@@ -362,14 +362,22 @@ export const usePdfStore = defineStore('pdf', {
     /** 將檔案移動到指定資料夾 */
     moveFilesToFolder(pdfIds: Set<string>, folderId: string | null) {
       const targetFolderId = folderId ?? undefined;
+      const previous = new Map<PDF, string | undefined>();
 
       for (const pdf of this.PDFList) {
         if (pdfIds.has(pdf.PDFId)) {
+          previous.set(pdf, pdf.folderId);
           pdf.folderId = targetFolderId;
         }
       }
 
-      return this.updatePDFIdb();
+      return this.updatePDFIdb().catch((error: unknown) => {
+        for (const [pdf, original] of previous) {
+          if (pdf.folderId === targetFolderId) pdf.folderId = original;
+        }
+
+        throw error;
+      });
     },
     /** 刪除資料夾時，將其下所有檔案移入垃圾桶，並清除封存與垃圾桶內指向已刪資料夾的 folderId */
     trashFilesByFolderIds(folderIds: Set<string>) {

@@ -122,15 +122,16 @@ describe('useBatchSelection', () => {
     expect(hasSelection.value).toBe(false);
   });
 
-  it('clears every selection, including hidden ones, when set to false', () => {
-    const { fileIds, isSelectAll, hasSelection, selectFile } = setup(['a', 'b']);
+  it('keeps the selections hidden by the search when set to false', () => {
+    const { fileIds, batch, isSelectAll, hasSelection, selectFile } = setup(['a', 'b']);
 
     selectFile('a', true);
     fileIds.value = ['b'];
     selectFile('b', true);
     isSelectAll.value = false;
 
-    expect(hasSelection.value).toBe(false);
+    expect([...batch]).toEqual(['a']);
+    expect(hasSelection.value).toBe(true);
   });
 
   it('clearBatch removes files and folders', () => {
@@ -140,6 +141,37 @@ describe('useBatchSelection', () => {
     clearBatch();
 
     expect(hasSelection.value).toBe(false);
+    expect(isSelectAll.value).toBe(false);
+  });
+
+  it('exposes only the selected items that are visible', () => {
+    const { fileIds, folderIds, visibleBatch, visibleFolderBatch, selectFile, selectFolder } = setup(['a', 'b'], ['f']);
+
+    selectFile('a', true);
+    selectFolder('f', true);
+    fileIds.value = ['b'];
+    folderIds.value = [];
+    selectFile('b', true);
+
+    expect([...visibleBatch.value]).toEqual(['b']);
+    expect([...visibleFolderBatch.value]).toEqual([]);
+  });
+
+  it('clearVisible keeps the selections hidden by the search', () => {
+    const { fileIds, folderIds, batch, folderBatch, isSelectAll, selectFile, selectFolder, clearVisible } = setup(
+      ['a', 'b'],
+      ['f', 'g'],
+    );
+
+    selectFile('a', true);
+    selectFolder('f', true);
+    fileIds.value = ['b'];
+    folderIds.value = ['g'];
+    isSelectAll.value = true;
+    clearVisible();
+
+    expect([...batch]).toEqual(['a']);
+    expect([...folderBatch]).toEqual(['f']);
     expect(isSelectAll.value).toBe(false);
   });
 });

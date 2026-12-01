@@ -121,23 +121,30 @@ export const useFolderStore = defineStore('folder', {
     },
     /** 移動資料夾到另一個資料夾 */
     moveFolder(folderId: string, targetParentId: string | null) {
-      if (!this.applyMoveFolder(folderId, targetParentId)) return;
-
-      return this.updateFolderIdb();
+      return this.batchMoveFolders(new Set([folderId]), targetParentId);
     },
-    /** 批次移動多個資料夾到指定目標（單次 IDB 寫入） */
+    /** 批次移動多個資料夾到指定目標（單次 IDB 寫入），寫入失敗時還原位置 */
     batchMoveFolders(folderIds: Set<string>, targetParentId: string | null) {
-      let moved = false;
+      const previous = new Map<Folder, Pick<Folder, 'parentId' | 'updateDate'>>();
 
       for (const folderId of folderIds) {
-        if (this.applyMoveFolder(folderId, targetParentId)) {
-          moved = true;
+        const folder = this.folderList.find(f => f.folderId === folderId);
+        const snapshot = folder && { parentId: folder.parentId, updateDate: folder.updateDate };
+
+        if (folder && snapshot && this.applyMoveFolder(folderId, targetParentId)) {
+          previous.set(folder, snapshot);
         }
       }
 
-      if (!moved) return;
+      if (previous.size === 0) return;
 
-      return this.updateFolderIdb();
+      return this.updateFolderIdb().catch((error: unknown) => {
+        for (const [folder, snapshot] of previous) {
+          if (folder.parentId === targetParentId) Object.assign(folder, snapshot);
+        }
+
+        throw error;
+      });
     },
     /** 套用單個資料夾移動（不寫 IDB） */
     applyMoveFolder(folderId: string, targetParentId: string | null): boolean {

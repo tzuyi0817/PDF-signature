@@ -236,7 +236,13 @@ export function useDragMove() {
 
     if (promises.length === 0) return;
 
-    await Promise.all(promises);
+    try {
+      await Promise.all(promises);
+    } catch {
+      showToast({ message: t('folder.move_failed'), type: 'error' });
+      return;
+    }
+
     showToast(t('folder.moved'));
     onMoved?.();
   }

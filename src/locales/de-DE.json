@@ -27,6 +27,7 @@
     "delete": "Ordner löschen",
     "deleted": "Ordner gelöscht",
     "items_count": "{count} Elemente",
+    "move_failed": "Verschieben fehlgeschlagen",
     "move_here": "Hierher verschieben",
     "move_to": "In Ordner verschieben",
     "moved": "Verschoben",

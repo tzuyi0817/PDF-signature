@@ -485,6 +485,20 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       ]);
       expect(store.latestVersion(held)).toMatchObject({ name: 'contract', folderId: 'target' });
     });
+
+    it('移到資料夾寫入失敗時，文件回到原本的資料夾', async () => {
+      const store = usePdfStore();
+
+      useFolderStore().folderList = [
+        { folderId: 'source', name: 'S', parentId: null, createDate: 0, updateDate: 0 },
+        { folderId: 'target', name: 'T', parentId: null, createDate: 0, updateDate: 0 },
+      ];
+      await store.addPDF(createDocument({ folderId: 'source' }));
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.moveFilesToFolder(new Set(['doc-1']), 'target')).rejects.toThrow('QuotaExceededError');
+      expect(store.PDFList.map(({ folderId }) => folderId)).toEqual(['source']);
+    });
   });
 
   describe('重複移到封存與垃圾桶', () => {

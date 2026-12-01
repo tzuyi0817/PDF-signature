@@ -27,6 +27,7 @@
     "delete": "מחק תיקייה",
     "deleted": "התיקייה נמחקה",
     "items_count": "{count} פריטים",
+    "move_failed": "ההעברה נכשלה",
     "move_here": "העבר לכאן",
     "move_to": "העבר לתיקייה",
     "moved": "הועבר בהצלחה",

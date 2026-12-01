@@ -14,12 +14,13 @@ export function useBatchSelection(options: BatchSelectionOptions) {
 
   const hasSelection = computed(() => batch.size + folderBatch.size > 0);
 
+  const visibleBatch = computed(() => new Set(toValue(options.fileIds).filter(id => batch.has(id))));
+  const visibleFolderBatch = computed(() => new Set(toValue(options.folderIds).filter(id => folderBatch.has(id))));
+
   const isSelectAll = computed<boolean | 'mixed'>({
     get() {
-      const fileIds = toValue(options.fileIds);
-      const folderIds = toValue(options.folderIds);
-      const total = fileIds.length + folderIds.length;
-      const selected = fileIds.filter(id => batch.has(id)).length + folderIds.filter(id => folderBatch.has(id)).length;
+      const total = toValue(options.fileIds).length + toValue(options.folderIds).length;
+      const selected = visibleBatch.value.size + visibleFolderBatch.value.size;
 
       if (selected === 0) return false;
 
@@ -27,7 +28,7 @@ export function useBatchSelection(options: BatchSelectionOptions) {
     },
     set(isSelect) {
       if (!isSelect) {
-        clearBatch();
+        clearVisible();
         return;
       }
 
@@ -57,5 +58,24 @@ export function useBatchSelection(options: BatchSelectionOptions) {
     folderBatch.clear();
   }
 
-  return { batch, folderBatch, hasSelection, isSelectAll, selectFile, selectFolder, clearBatch };
+  function clearVisible() {
+    const fileIds = visibleBatch.value;
+    const folderIds = visibleFolderBatch.value;
+
+    for (const id of fileIds) batch.delete(id);
+    for (const id of folderIds) folderBatch.delete(id);
+  }
+
+  return {
+    batch,
+    folderBatch,
+    visibleBatch,
+    visibleFolderBatch,
+    hasSelection,
+    isSelectAll,
+    selectFile,
+    selectFolder,
+    clearBatch,
+    clearVisible,
+  };
 }

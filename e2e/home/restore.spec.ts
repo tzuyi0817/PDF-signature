@@ -45,18 +45,22 @@ test.describe('restore while the list is saving', () => {
   });
 
   test('disables the batch actions until the restore is saved', async ({ page }) => {
+    const other = MOCK_FILES[1];
+    const card = page.locator(`li.sign-file:has-text("${name}")`);
     const batchActions = page.locator('div.flex.gap-3:has([title="#icon-ic_reduction"])').first();
     const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
 
-    await page.getByRole('checkbox').first().click();
+    await archiveFromFileTab(page, other.name);
+    await card.click();
     await holdNextListWrite(page, IDB_KEY.PDF_LIST);
     await batchActions.getByTitle(/#icon-ic_reduction/i).click();
     await held;
+    await page.locator(`li.sign-file:has-text("${other.name}")`).click();
 
     await expect(batchActions).toHaveCSS('pointer-events', 'none');
 
     await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
-    await expect(page.locator(`li.sign-file:has-text("${name}")`)).toHaveCount(0);
+    await expect(card).toHaveCount(0);
   });
 
   test('keeps the document out of the selection while it is restored', async ({ page }) => {
