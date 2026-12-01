@@ -11,6 +11,7 @@ import {
   readStoredName,
   readStoredOverlayCount,
   setMockCurrentPDF,
+  setStoredUpdateDate,
   STORED_BLOB,
 } from '../mocks/file';
 import { pushRoute } from '../mocks/router';
@@ -119,6 +120,30 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
     expect(await readStoredIds(page, IDB_KEY.PDF_LIST)).toEqual([MOCK_SIGNED_FILE.PDFId]);
   });
 
+  test('keeps a newer listed version when saving again after a save was interrupted', async ({ page }) => {
+    await addLiteralSignature(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await held;
+    await page.reload();
+    await setStoredUpdateDate(page, IDB_KEY.PDF_LIST, MOCK_SIGNED_FILE.PDFId, MOCK_SIGNED_FILE.updateDate + 1);
+    await page.reload();
+    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
+    await useLiteral(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await page.waitForURL('http://localhost:8081/complete');
+
+    const ids = await readStoredIds(page, IDB_KEY.PDF_LIST);
+
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain(MOCK_SIGNED_FILE.PDFId);
+  });
+
   test('keeps the stored document unsigned when saving to the list fails', async ({ page }) => {
     await addLiteralSignature(page);
     await failNthWrite(page, 2);
@@ -154,6 +179,40 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
 
     await card.click();
     await expect(selectAll).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('keeps the signature saved in the background when the document is reopened during the merge', async ({
+    page,
+  }) => {
+    await addLiteralSignature(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await holdNextListWrite(page, IDB_KEY.CURRENT_PDF);
+
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await held;
+
+    await page.goBack();
+    await page.waitForURL('http://localhost:8081/');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page
+      .locator(`li:has-text("${MOCK_SIGNED_FILE.name}")`)
+      .getByTitle(/#icon-ic_sign/i)
+      .click();
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+
+    await page.waitForURL('http://localhost:8081/signature');
+    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
+    await addLiteralSignature(page);
+    await page.getByRole('button', { name: /next step/i }).click();
+    await page.getByRole('button', { name: /^confirm$/i }).click();
+    await page.waitForURL('http://localhost:8081/complete');
+
+    const ids = await readStoredIds(page, IDB_KEY.PDF_LIST);
+
+    expect(ids).toHaveLength(2);
+    expect(ids).toContain(MOCK_SIGNED_FILE.PDFId);
   });
 
   test('stays on the page the user went back to while the merge is saving', async ({ page }) => {
