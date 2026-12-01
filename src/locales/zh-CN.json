@@ -21,6 +21,7 @@
     "all_files": "所有文件",
     "cannot_archive": "资料夹无法封存",
     "confirm_delete": "确定要删除此文件夹吗？文件夹内的所有文件将移至垃圾箱。",
+    "confirm_leave_selection": "切换文件夹会取消目前的勾选，确定要切换吗？",
     "create": "创建文件夹",
     "created": "文件夹已创建",
     "delete": "删除文件夹",

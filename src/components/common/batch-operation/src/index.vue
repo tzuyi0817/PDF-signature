@@ -3,13 +3,12 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
-import type { Folder } from '@/types/folder';
 import type { MenuTab } from '@/types/menu';
 
 interface Props {
   type: MenuTab;
   batch: Set<string>;
-  folderBatch: Set<Folder>;
+  folderBatch: Set<string>;
 }
 
 interface Emits {
@@ -50,8 +49,7 @@ async function batchMoveToTrash() {
 
   if (folderBatch.size > 0) {
     const { batchDeleteFolders } = useFolderStore();
-    const folderIds = new Set([...folderBatch].map(f => f.folderId));
-    const { deletedIds, promise } = batchDeleteFolders(folderIds);
+    const { deletedIds, promise } = batchDeleteFolders(new Set(folderBatch));
 
     promises.push(trashFilesByFolderIds(deletedIds), promise);
   }

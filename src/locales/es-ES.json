@@ -21,6 +21,7 @@
     "all_files": "Todos los archivos",
     "cannot_archive": "Las carpetas no se pueden archivar",
     "confirm_delete": "¿Estás seguro de que quieres eliminar esta carpeta? Todos los archivos que contiene se moverán a la papelera.",
+    "confirm_leave_selection": "Al cambiar de carpeta se borrará la selección actual. ¿Continuar?",
     "create": "Crear carpeta",
     "created": "Carpeta creada",
     "delete": "Eliminar carpeta",

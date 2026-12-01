@@ -21,6 +21,7 @@
     "all_files": "Alla filer",
     "cannot_archive": "Mappar kan inte arkiveras",
     "confirm_delete": "Är du säker på att du vill ta bort den här mappen? Alla filer i mappen flyttas till papperskorgen.",
+    "confirm_leave_selection": "Om du byter mapp rensas den aktuella markeringen. Vill du fortsätta?",
     "create": "Skapa mapp",
     "created": "Mapp skapad",
     "delete": "Ta bort mapp",

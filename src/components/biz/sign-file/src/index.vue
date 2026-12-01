@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { loadFile } from '@component-hook/pdf-canvas/vue';
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { BlobImage, SvgIcon } from '@/components/common';
 import { SvgList } from '@/components/svg';
@@ -18,7 +18,7 @@ interface Props {
   type: MenuTab;
   isListStatus: boolean;
   keyword: string;
-  isSelectAll: boolean | 'mixed';
+  isSelected: boolean;
 }
 
 interface Emits {
@@ -31,10 +31,9 @@ interface Emits {
 
 defineOptions({ name: 'SignFile' });
 
-const { file, type, keyword, isSelectAll } = defineProps<Props>();
+const { file, type, keyword, isSelected } = defineProps<Props>();
 const emit = defineEmits<Emits>();
 const isShowMore = ref(false);
-const isSelected = ref(false);
 const router = useRouter();
 const { addArchive, addTrash, batchReductionArchive, batchReductionTrash, setCurrentPDF } = usePdfStore();
 const { toggleLoading } = useConfigStore();
@@ -154,18 +153,8 @@ function splitName(name: string) {
 }
 
 function selectFile() {
-  isSelected.value = !isSelected.value;
-  emit('selectFile', file, isSelected.value);
+  emit('selectFile', file, !isSelected);
 }
-
-watch(
-  () => isSelectAll,
-  isSelect => {
-    if (isSelect === 'mixed') return;
-
-    isSelected.value = isSelect;
-  },
-);
 </script>
 
 <template>

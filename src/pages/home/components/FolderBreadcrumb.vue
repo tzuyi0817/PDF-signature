@@ -12,7 +12,13 @@ interface CrumbItem {
   name: string;
 }
 
+interface Emits {
+  navigate: [folderId: string | null];
+}
+
 defineOptions({ name: 'FolderBreadcrumb' });
+
+const emit = defineEmits<Emits>();
 
 const folderStore = useFolderStore();
 const { breadcrumbs, currentFolderId } = storeToRefs(folderStore);
@@ -28,10 +34,6 @@ const {
 
 /** 根目錄與各層資料夾統一為麵包屑節點，供 template 以單一迴圈渲染 */
 const crumbItems = computed<CrumbItem[]>(() => [{ folderId: null, name: t('folder.all_files') }, ...breadcrumbs.value]);
-
-function navigateTo(folderId: string | null) {
-  folderStore.navigateTo(folderId);
-}
 </script>
 
 <template>
@@ -57,7 +59,7 @@ function navigateTo(folderId: string | null) {
           },
         ]"
         :disabled="crumb.folderId === currentFolderId"
-        @click="navigateTo(crumb.folderId)"
+        @click="emit('navigate', crumb.folderId)"
         @dragenter="onDropTargetDragEnter($event, crumb.folderId)"
         @dragover="onDropTargetDragOver($event, crumb.folderId)"
         @dragleave="onDropTargetDragLeave(crumb.folderId)"

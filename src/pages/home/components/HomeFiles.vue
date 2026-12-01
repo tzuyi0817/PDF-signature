@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
+import { Popup } from '@/components/common';
 import { useRedirect } from '@/hooks/use-redirect';
 import { useFolderStore, usePdfStore } from '@/stores';
 import CreateFolderDialog from './CreateFolderDialog.vue';
@@ -17,6 +18,8 @@ const { currentFolderId } = storeToRefs(folderStore);
 const keyword = ref('');
 const isShowCreateFolder = ref(false);
 const renameTarget = ref<Folder>();
+const signFiles = useTemplateRef('signFiles');
+const pendingFolderId = ref<string | null>();
 
 /** 目前資料夾底下的檔案 */
 const filesInFolder = computed(() => {
@@ -50,8 +53,25 @@ function closeCreateFolder() {
   renameTarget.value = undefined;
 }
 
-function navigateToFolder(folderId: string) {
+function navigateToFolder(folderId: string | null) {
+  if (signFiles.value?.hasSelection) {
+    pendingFolderId.value = folderId;
+    return;
+  }
+
   folderStore.navigateTo(folderId);
+}
+
+function cancelNavigate() {
+  pendingFolderId.value = undefined;
+}
+
+function confirmNavigate() {
+  if (pendingFolderId.value === undefined) return;
+
+  signFiles.value?.clearBatch();
+  folderStore.navigateTo(pendingFolderId.value);
+  pendingFolderId.value = undefined;
 }
 </script>
 
@@ -62,10 +82,11 @@ function navigateToFolder(folderId: string) {
       v-model="keyword"
     />
 
-    <folder-breadcrumb />
+    <folder-breadcrumb @navigate="navigateToFolder" />
 
     <home-sign-files
       v-if="hasItemsInFolder"
+      ref="signFiles"
       type="file"
       :list="filesInFolder"
       :folders="foldersInView"
@@ -106,6 +127,30 @@ function navigateToFolder(folderId: string) {
       :rename-target="renameTarget"
       @close="closeCreateFolder"
     />
+
+    <popup
+      v-if="pendingFolderId !== undefined"
+      :title="$t('warn')"
+      @close-popup="cancelNavigate"
+    >
+      <p class="text-center">
+        {{ $t('folder.confirm_leave_selection') }}
+      </p>
+      <div class="flex justify-between lg:justify-evenly">
+        <button
+          class="btn btn-base"
+          @click="cancelNavigate"
+        >
+          {{ $t('not_yet') }}
+        </button>
+        <button
+          class="btn btn-primary"
+          @click="confirmNavigate"
+        >
+          {{ $t('confirm') }}
+        </button>
+      </div>
+    </popup>
   </div>
 </template>
 

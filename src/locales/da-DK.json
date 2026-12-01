@@ -21,6 +21,7 @@
     "all_files": "Alle filer",
     "cannot_archive": "Mapper kan ikke arkiveres",
     "confirm_delete": "Er du sikker på, at du vil slette denne mappe? Alle filer i mappen flyttes til papirkurven.",
+    "confirm_leave_selection": "Hvis du skifter mappe, ryddes den aktuelle markering. Vil du fortsætte?",
     "create": "Opret mappe",
     "created": "Mappe oprettet",
     "delete": "Slet mappe",

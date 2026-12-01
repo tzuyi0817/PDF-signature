@@ -21,6 +21,7 @@
     "all_files": "Todos os ficheiros",
     "cannot_archive": "As pastas não podem ser arquivadas",
     "confirm_delete": "Tem certeza de que deseja excluir esta pasta? Todos os ficheiros no seu interior serão movidos para a lixeira.",
+    "confirm_leave_selection": "Mudar de pasta irá limpar a seleção atual. Continuar?",
     "create": "Criar pasta",
     "created": "Pasta criada",
     "delete": "Eliminar pasta",

@@ -21,6 +21,7 @@
     "all_files": "Alle bestanden",
     "cannot_archive": "Mappen kunnen niet worden gearchiveerd",
     "confirm_delete": "Weet u zeker dat u deze map wilt verwijderen? Alle bestanden erin worden naar de prullenbak verplaatst.",
+    "confirm_leave_selection": "Als u van map wisselt, wordt de huidige selectie gewist. Doorgaan?",
     "create": "Map aanmaken",
     "created": "Map aangemaakt",
     "delete": "Map verwijderen",

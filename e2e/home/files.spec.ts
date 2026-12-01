@@ -111,7 +111,7 @@ test.describe('files', () => {
       expect(await readStoredIds(page, IDB_KEY.PDF_LIST)).toEqual([hidden.PDFId]);
     });
 
-    test('select all during a search marks the header as partially selected', async ({ page }) => {
+    test('select all during a search is partial once the search is cleared', async ({ page }) => {
       const [shown, hidden] = MOCK_FILES;
       const searchbar = page.getByPlaceholder(/please enter keywords/i);
       const selectAll = page.getByRole('checkbox').first();
@@ -119,13 +119,31 @@ test.describe('files', () => {
       await searchbar.fill(shown.name.slice(0, 2));
       await expect(page.getByText(hidden.name)).toBeHidden();
       await selectAll.click();
-      await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
+      await expect(selectAll).toHaveAttribute('aria-checked', 'true');
 
       await searchbar.fill('');
       await expect(page.locator(`li.sign-file:has-text("${hidden.name}")`)).toBeVisible();
       await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
       await expect(page.locator(`li.sign-file:has-text("${shown.name}")`)).toHaveClass(/active/);
       await expect(page.locator(`li.sign-file:has-text("${hidden.name}")`)).not.toHaveClass(/active/);
+    });
+
+    test('keeps a selected file highlighted after a search hid it', async ({ page }) => {
+      const [first, second] = MOCK_FILES;
+      const searchbar = page.getByPlaceholder(/please enter keywords/i);
+      const selectAll = page.getByRole('checkbox').first();
+      const firstItem = page.locator(`li.sign-file:has-text("${first.name}")`);
+      const secondItem = page.locator(`li.sign-file:has-text("${second.name}")`);
+
+      await firstItem.click();
+      await searchbar.fill(second.name.slice(0, 2));
+      await expect(firstItem).toBeHidden();
+      await expect(selectAll).toHaveAttribute('aria-checked', 'false');
+
+      await searchbar.fill('');
+      await expect(firstItem).toHaveClass(/active/);
+      await expect(secondItem).not.toHaveClass(/active/);
+      await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
     });
 
     test('select all selects nothing when the search has no results', async ({ page }) => {

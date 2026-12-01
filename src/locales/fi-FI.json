@@ -21,6 +21,7 @@
     "all_files": "Kaikki tiedostot",
     "cannot_archive": "Kansioita ei voi arkistoida",
     "confirm_delete": "Haluatko varmasti poistaa tämän kansion? Kaikki sen sisältämät tiedostot siirretään roskakoriin.",
+    "confirm_leave_selection": "Kansion vaihtaminen tyhjentää nykyisen valinnan. Jatketaanko?",
     "create": "Luo kansio",
     "created": "Kansio luotu",
     "delete": "Poista kansio",
