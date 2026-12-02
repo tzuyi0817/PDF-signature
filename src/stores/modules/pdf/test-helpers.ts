@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { isArray, isObject, isString } from '@/utils/check-type';
 import type { PDF, StoredOverlay } from '@/types/pdf';
 
 export const idb = new Map<unknown, unknown>();
@@ -18,12 +19,22 @@ export const idbKeyvalMock = {
   del: (key: unknown) => Promise.resolve(void idb.delete(key)),
 };
 
+export function readStoredList<T>(key: unknown, isItem: (value: unknown) => value is T) {
+  const value = idb.get(key);
+
+  return isArray(value) ? value.filter(isItem) : undefined;
+}
+
+function isPDF(value: unknown): value is PDF {
+  return isObject(value) && isString(value.PDFId);
+}
+
 export function storedIds(key: string) {
-  return (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
+  return readStoredList(key, isPDF)?.map(({ PDFId }) => PDFId);
 }
 
 export function storedList(key: string) {
-  return (idb.get(key) as PDF[] | undefined) ?? [];
+  return readStoredList(key, isPDF) ?? [];
 }
 
 export function writeFromOtherTab(key: string, change: (list: PDF[]) => PDF[]) {
