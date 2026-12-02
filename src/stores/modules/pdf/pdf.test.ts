@@ -638,6 +638,62 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
     });
   });
 
+  describe('批次封存寫入失敗', () => {
+    const storedIds = (key: string) => (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
+
+    it.each([
+      ['封存清單', 0],
+      ['檔案清單', 1],
+    ])('%s寫入失敗時，文件回到檔案清單且兩份清單的儲存一致', async (_, failedCall) => {
+      const store = usePdfStore();
+      const document = createDocument();
+      const other = createDocument({ PDFId: 'other' });
+
+      store.PDFList = [document, other];
+      idb.set(IDB_KEY.PDF_LIST, [document, other]);
+      idb.set(IDB_KEY.ARCHIVE_LIST, []);
+
+      if (failedCall === 1) {
+        setIdbValue.mockImplementationOnce((storeKey, value) => Promise.resolve(void idb.set(storeKey, value)));
+      }
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.batchAddArchive(new Set([document, other]))).rejects.toThrow('QuotaExceededError');
+
+      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1', 'other']);
+      expect(store.archiveList).toEqual([]);
+      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1', 'other']);
+      expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual([]);
+    });
+
+    it('寫入期間文件已從封存丟進垃圾桶，寫入失敗後不會回到檔案清單', async () => {
+      const store = usePdfStore();
+      const document = createDocument();
+      let failArchiveWrite: (() => void) | undefined;
+
+      store.PDFList = [document];
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+      setIdbValue.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((_, reject) => {
+            failArchiveWrite = () => reject(new Error('QuotaExceededError'));
+          }),
+      );
+
+      const archiving = store.batchAddArchive(new Set([document]));
+
+      await vi.waitFor(() => expect(failArchiveWrite).toBeDefined());
+      await store.batchAddTrash(store.documentsOf(new Set(['doc-1']), 'archive'), 'archive');
+      failArchiveWrite?.();
+
+      await expect(archiving).rejects.toThrow('QuotaExceededError');
+      expect(store.PDFList).toEqual([]);
+      expect(store.archiveList).toEqual([]);
+      expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+    });
+  });
+
   describe('從封存與垃圾桶還原', () => {
     const storedIds = (key: string) => (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
 

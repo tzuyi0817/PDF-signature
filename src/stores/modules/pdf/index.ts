@@ -226,13 +226,29 @@ export const usePdfStore = defineStore('pdf', {
 
       return this.updateArchiveIdb();
     },
-    batchAddArchive(PDFList: Set<PDF>) {
-      for (const PDF of newestPerId(PDFList)) {
-        this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
-        this.archiveList = [PDF, ...this.archiveList.filter(({ PDFId }) => PDFId !== PDF.PDFId)];
-      }
+    async batchAddArchive(PDFList: Set<PDF>) {
+      const archived = newestPerId(PDFList);
+      const ids = new Set(archived.map(({ PDFId }) => PDFId));
 
-      return Promise.all([this.updatePDFIdb(), this.updateArchiveIdb()]);
+      this.PDFList = this.PDFList.filter(({ PDFId }) => !ids.has(PDFId));
+      this.archiveList = [...archived.toReversed(), ...this.archiveList.filter(({ PDFId }) => !ids.has(PDFId))];
+
+      try {
+        await this.updateArchiveIdb();
+        await this.updatePDFIdb();
+      } catch (error) {
+        const targets = new Set(archived.map(item => latestOf(item)));
+        const returned = this.archiveList
+          .filter(item => targets.has(toRaw(item)))
+          .map(item => this.sanitizeFolderId(toRaw(item)))
+          .filter(({ PDFId }) => this.PDFList.every(item => item.PDFId !== PDFId));
+
+        this.archiveList = this.archiveList.filter(item => !targets.has(toRaw(item)));
+        this.PDFList = returned.toReversed().concat(this.PDFList);
+        await Promise.allSettled([this.updateArchiveIdb(), this.updatePDFIdb()]);
+
+        throw error;
+      }
     },
     deleteArchive(id: string) {
       this.archiveList = this.archiveList.filter(({ PDFId }) => id !== PDFId);
