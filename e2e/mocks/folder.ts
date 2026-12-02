@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 interface FolderStoreModule {
   useFolderStore: () => {
     createFolder: (name: string) => { promise: Promise<void> };
+    deleteFolder: (folderId: string) => { promise: Promise<void> };
     navigateTo: (folderId: string | null) => void;
     folderList: Array<{ folderId: string; name: string; parentId: string | null }>;
   };
@@ -33,4 +34,14 @@ export async function createMockFolders(page: Page, names: string[]) {
 
     return store.folderList;
   }, names);
+}
+
+export async function deleteMockFolder(page: Page, folderId: string) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  await page.evaluate(async id => {
+    const { useFolderStore } = await importModule<FolderStoreModule>('/src/stores');
+
+    await useFolderStore().deleteFolder(id).promise;
+  }, folderId);
 }

@@ -127,7 +127,12 @@ export const useFolderStore = defineStore(
 
       folderList.value.unshift(folder);
 
-      const promise = updateStoredFolders(stored => [folder, ...stored.filter(f => f.folderId !== folder.folderId)]);
+      const promise = updateStoredFolders(stored => {
+        const hasParent = folder.parentId === null || stored.some(f => f.folderId === folder.parentId);
+        const created = hasParent ? folder : { ...folder, parentId: null };
+
+        return [created, ...stored.filter(f => f.folderId !== folder.folderId)];
+      });
 
       return { folder, promise };
     }

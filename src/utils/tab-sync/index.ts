@@ -12,6 +12,7 @@ let reloadStored: Reload | undefined;
 let pendingWrites = 0;
 let writeCount = 0;
 let isReloading = false;
+let hasMissedRequest = false;
 
 function openChannel() {
   if (typeof BroadcastChannel === 'undefined') return;
@@ -22,9 +23,15 @@ function openChannel() {
 }
 
 async function reloadOutdated() {
-  if (isReloading || !reloadStored) return;
+  if (!reloadStored) return;
+
+  if (isReloading) {
+    hasMissedRequest = true;
+    return;
+  }
 
   isReloading = true;
+  hasMissedRequest = false;
 
   try {
     for (let attempt = 0; attempt < MAX_ATTEMPTS && outdated.size > 0 && pendingWrites === 0; attempt += 1) {
@@ -39,6 +46,8 @@ async function reloadOutdated() {
   } finally {
     isReloading = false;
   }
+
+  if (hasMissedRequest) void reloadOutdated();
 }
 
 /** 執行一次清單寫入：成功後通知其他分頁，並在本分頁的寫入都結束時補上延後的重讀 */

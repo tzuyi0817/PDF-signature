@@ -92,6 +92,23 @@ describe('跨分頁同步', () => {
       expect(reload).toHaveBeenLastCalledWith('files');
     });
 
+    it('重讀期間陸續到達的通知，超過重試輪數後仍會重讀', async () => {
+      const keys = ['files', 'folders', 'archive', 'trash'];
+      const reload = vi.fn(async (key: string) => {
+        const next = keys[keys.indexOf(key) + 1];
+
+        if (next) otherTab.postMessage(next);
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        return true;
+      });
+
+      stop = startStoredSync(reload);
+      otherTab.postMessage('files');
+
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledWith('trash'));
+    });
+
     it('重讀失敗不影響之後的通知', async () => {
       const reload = vi.fn(() => Promise.resolve(true));
 

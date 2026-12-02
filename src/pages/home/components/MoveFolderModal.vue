@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Popup, showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
@@ -21,10 +21,9 @@ const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 const { t } = useI18n();
 const moving = ref(false);
-const folderStore = useFolderStore();
-
 /** 在 modal 裡瀏覽的目標資料夾 ID */
 const browsingFolderId = ref<string | null>(null);
+const folderStore = useFolderStore();
 
 /** 移動資料夾時需排除的 ID 集合（所有被移動的資料夾及其子資料夾） */
 const excludedFolderIds = computed(() => {
@@ -106,6 +105,15 @@ async function confirmMove() {
     moving.value = false;
   }
 }
+
+watch(
+  () => folderStore.folderList,
+  () => {
+    if (browsingFolderId.value !== null && !folderStore.getFolderById(browsingFolderId.value)) {
+      browsingFolderId.value = null;
+    }
+  },
+);
 </script>
 
 <template>

@@ -50,6 +50,19 @@ describe('folder store：另一個分頁同時寫入', () => {
     expect(stored().map(({ folderId }) => folderId)).toEqual([created.folderId, 'other-tab', 'mine']);
   });
 
+  it('父資料夾已被另一個分頁刪除時，新資料夾建在根目錄', async () => {
+    const store = await loadFolders([folder('parent')]);
+
+    store.navigateTo('parent');
+    writeFromOtherTab(() => []);
+
+    const { folder: created, promise } = store.createFolder('new');
+
+    await promise;
+
+    expect(storedParents()).toEqual({ [created.folderId]: null });
+  });
+
   it('重新命名時保留另一個分頁建立的資料夾與搬動的位置', async () => {
     const store = await loadFolders([folder('mine'), folder('parent')]);
 

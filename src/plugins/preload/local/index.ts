@@ -3,18 +3,21 @@ import { useFolderStore, usePdfStore } from '@/stores';
 import { loadImage } from '@/utils/image';
 import { requestStoredReload, startStoredSync } from '@/utils/tab-sync';
 
+const STORED_LISTS = [IDB_KEY.FOLDER_LIST, IDB_KEY.PDF_LIST, IDB_KEY.ARCHIVE_LIST, IDB_KEY.TRASH_LIST];
+
 export async function preloadStorage() {
   const { getCurrentPDF, getPDF, getArchive, getTrash } = usePdfStore();
   const { getFolders } = useFolderStore();
 
   await Promise.all([getCurrentPDF(), getPDF(), getArchive(), getTrash(), getFolders()]);
   syncStorageAcrossTabs();
-  requestStoredReload([IDB_KEY.PDF_LIST]);
+  requestStoredReload(STORED_LISTS);
 }
 
 /**
  * 其他分頁寫入清單後重讀；分頁從背景回到前景時也重讀一次，補上可能漏掉的通知。
- * 啟動時資料夾與檔案清單是平行讀取的，都載入後再重讀一次檔案清單，把資料夾已不存在的文件歸到根目錄。
+ * 啟動時讀完才開始接收通知，讀取期間其他分頁的寫入會漏掉，開始接收後全部重讀一次；
+ * 重讀資料夾後會接著重讀檔案清單，把資料夾已不存在的文件歸到根目錄。
  */
 function syncStorageAcrossTabs() {
   const { reloadList } = usePdfStore();
@@ -29,7 +32,7 @@ function syncStorageAcrossTabs() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
 
-    requestStoredReload([IDB_KEY.FOLDER_LIST, IDB_KEY.PDF_LIST, IDB_KEY.ARCHIVE_LIST, IDB_KEY.TRASH_LIST]);
+    requestStoredReload(STORED_LISTS);
   });
 }
 
