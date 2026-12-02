@@ -692,6 +692,37 @@ describe('pdf store：原始 PDF 與簽名 overlay', () => {
       expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
     });
+
+    it('寫入期間從封存還原同一份文件且兩邊寫入都失敗，文件仍留在封存', async () => {
+      const store = usePdfStore();
+      const document = createDocument();
+      const failures: (() => void)[] = [];
+      const holdFailingWrite = () =>
+        setIdbValue.mockImplementationOnce(
+          () =>
+            new Promise<undefined>((_, reject) => {
+              failures.push(() => reject(new Error('QuotaExceededError')));
+            }),
+        );
+
+      store.PDFList = [document];
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+      holdFailingWrite();
+      holdFailingWrite();
+
+      const archiving = store.batchAddArchive(new Set([document]));
+      const restoring = store.batchReductionArchive(store.documentsOf(new Set(['doc-1']), 'archive'));
+
+      await vi.waitFor(() => expect(failures).toHaveLength(2));
+      failures.shift()?.();
+      await expect(archiving).rejects.toThrow('QuotaExceededError');
+      failures.shift()?.();
+      await expect(restoring).rejects.toThrow('QuotaExceededError');
+
+      expect(store.PDFList).toEqual([]);
+      expect(store.archiveList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual(['doc-1']);
+    });
   });
 
   describe('從封存與垃圾桶還原', () => {

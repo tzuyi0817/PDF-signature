@@ -239,12 +239,14 @@ export const usePdfStore = defineStore('pdf', {
       } catch (error) {
         const targets = new Set(archived.map(item => latestOf(item)));
         const returned = this.archiveList
-          .filter(item => targets.has(toRaw(item)))
-          .map(item => this.sanitizeFolderId(toRaw(item)))
-          .filter(({ PDFId }) => this.PDFList.every(item => item.PDFId !== PDFId));
+          .map(item => toRaw(item))
+          .filter(item => targets.has(item) && this.PDFList.every(({ PDFId }) => PDFId !== item.PDFId));
 
-        this.archiveList = this.archiveList.filter(item => !targets.has(toRaw(item)));
-        this.PDFList = returned.toReversed().concat(this.PDFList);
+        this.archiveList = this.archiveList.filter(item => !returned.includes(toRaw(item)));
+        this.PDFList = returned
+          .map(item => this.sanitizeFolderId(item))
+          .toReversed()
+          .concat(this.PDFList);
         await Promise.allSettled([this.updateArchiveIdb(), this.updatePDFIdb()]);
 
         throw error;
