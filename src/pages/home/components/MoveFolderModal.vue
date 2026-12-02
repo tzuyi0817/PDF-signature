@@ -83,15 +83,17 @@ async function confirmMove() {
   const promises: Promise<void>[] = [];
 
   if (props.movingFolderIds.size > 0) {
-    const result = folderStore.batchMoveFolders(props.movingFolderIds, browsingFolderId.value);
+    const targetId = browsingFolderId.value;
+    const isInsideMovingFolder = targetId !== null && excludedFolderIds.value.has(targetId);
+    const result = isInsideMovingFolder ? undefined : folderStore.batchMoveFolders(props.movingFolderIds, targetId);
 
-    if (!result) {
+    if (isInsideMovingFolder || (!result && props.pdfIds.size === 0)) {
       showToast({ message: t('folder.move_failed'), type: 'error' });
       moving.value = false;
       return;
     }
 
-    promises.push(result);
+    if (result) promises.push(result);
   }
 
   if (props.pdfIds.size > 0) {
