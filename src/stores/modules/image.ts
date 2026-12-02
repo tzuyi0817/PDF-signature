@@ -1,25 +1,25 @@
 import { defineStore } from 'pinia';
+import { ref } from 'vue';
 
-interface ImageStore {
-  imageList: string[];
-}
+export const useImageStore = defineStore(
+  'image',
+  () => {
+    const imageList = ref<string[]>([]);
 
-const defaultState: ImageStore = {
-  imageList: [],
-};
+    function addImage(image: string) {
+      imageList.value.unshift(image);
+    }
 
-export const useImageStore = defineStore('image', {
-  state: () => ({ ...defaultState }),
-  actions: {
-    addImage(image: string) {
-      this.imageList.unshift(image);
-    },
-    deleteImage(image: string) {
-      this.imageList = this.imageList.filter(img => img !== image);
+    function deleteImage(image: string) {
+      imageList.value = imageList.value.filter(img => img !== image);
+    }
+
+    return { imageList, addImage, deleteImage };
+  },
+  {
+    persist: {
+      storage: localStorage,
+      pick: ['imageList'],
     },
   },
-  persist: {
-    storage: localStorage,
-    pick: ['imageList'],
-  },
-});
+);

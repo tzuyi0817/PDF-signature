@@ -1,25 +1,25 @@
 import { defineStore } from 'pinia';
+import { ref } from 'vue';
 
-interface SignatureStore {
-  signatureList: string[];
-}
+export const useSignatureStore = defineStore(
+  'signature',
+  () => {
+    const signatureList = ref<string[]>([]);
 
-const defaultState: SignatureStore = {
-  signatureList: [],
-};
+    function addSignature(signature: string) {
+      signatureList.value.unshift(signature);
+    }
 
-export const useSignatureStore = defineStore('signature', {
-  state: () => ({ ...defaultState }),
-  actions: {
-    addSignature(signature: string) {
-      this.signatureList.unshift(signature);
-    },
-    deleteSignature(signature: string) {
-      this.signatureList = this.signatureList.filter(sign => sign !== signature);
+    function deleteSignature(signature: string) {
+      signatureList.value = signatureList.value.filter(sign => sign !== signature);
+    }
+
+    return { signatureList, addSignature, deleteSignature };
+  },
+  {
+    persist: {
+      storage: localStorage,
+      pick: ['signatureList'],
     },
   },
-  persist: {
-    storage: localStorage,
-    pick: ['signatureList'],
-  },
-});
+);

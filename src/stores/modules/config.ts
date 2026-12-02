@@ -1,37 +1,32 @@
 import { defineStore } from 'pinia';
+import { ref } from 'vue';
 import type { PickPartial } from '@/types/common';
 import type { Loading, Theme } from '@/types/config';
 
-interface ConfigStore {
-  loading: Loading;
-  filePassword: string;
-  theme: Theme;
-}
+export const useConfigStore = defineStore(
+  'config',
+  () => {
+    const loading = ref<Loading>({ isShow: false, title: '', content: '' });
+    const filePassword = ref('');
+    const theme = ref<Theme>('light');
 
-const defaultState: ConfigStore = {
-  loading: {
-    isShow: false,
-    title: '',
-    content: '',
-  },
-  filePassword: '',
-  theme: 'light',
-};
+    function toggleLoading({ isShow, title = '', content = '' }: PickPartial<Loading, 'title' | 'content'>) {
+      loading.value = { isShow, title, content };
+    }
 
-export const useConfigStore = defineStore('config', {
-  state: () => ({ ...defaultState }),
-  persist: {
-    pick: ['theme'],
+    function updateFilePassword(password: string) {
+      filePassword.value = password;
+    }
+
+    function setTheme(next: Theme) {
+      theme.value = next;
+    }
+
+    return { loading, filePassword, theme, toggleLoading, updateFilePassword, setTheme };
   },
-  actions: {
-    toggleLoading({ isShow, title = '', content = '' }: PickPartial<Loading, 'title' | 'content'>) {
-      this.loading = { isShow, title, content };
-    },
-    updateFilePassword(password: string) {
-      this.filePassword = password;
-    },
-    setTheme(theme: Theme) {
-      this.theme = theme;
+  {
+    persist: {
+      pick: ['theme'],
     },
   },
-});
+);

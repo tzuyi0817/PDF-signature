@@ -1,25 +1,25 @@
 import { defineStore } from 'pinia';
+import { ref } from 'vue';
 
-interface ImageStore {
-  literalList: string[];
-}
+export const useLiteralStore = defineStore(
+  'literal',
+  () => {
+    const literalList = ref<string[]>([]);
 
-const defaultState: ImageStore = {
-  literalList: [],
-};
+    function addLiteral(text: string) {
+      literalList.value.unshift(text);
+    }
 
-export const useLiteralStore = defineStore('literal', {
-  state: () => ({ ...defaultState }),
-  actions: {
-    addLiteral(text: string) {
-      this.literalList.unshift(text);
-    },
-    deleteLiteral(text: string) {
-      this.literalList = this.literalList.filter(literal => literal !== text);
+    function deleteLiteral(text: string) {
+      literalList.value = literalList.value.filter(literal => literal !== text);
+    }
+
+    return { literalList, addLiteral, deleteLiteral };
+  },
+  {
+    persist: {
+      storage: localStorage,
+      pick: ['literalList'],
     },
   },
-  persist: {
-    storage: localStorage,
-    pick: ['literalList'],
-  },
-});
+);
