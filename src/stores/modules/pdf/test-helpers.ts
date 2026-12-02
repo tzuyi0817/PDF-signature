@@ -8,6 +8,13 @@ export const setIdbValue = vi.fn((key: unknown, value: unknown) => Promise.resol
 export const idbKeyvalMock = {
   get: (key: unknown) => Promise.resolve(idb.get(key)),
   set: setIdbValue,
+  update: (key: unknown, updater: (stored: unknown) => unknown) => {
+    try {
+      return setIdbValue(key, updater(idb.get(key)));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
   del: (key: unknown) => Promise.resolve(void idb.delete(key)),
 };
 
