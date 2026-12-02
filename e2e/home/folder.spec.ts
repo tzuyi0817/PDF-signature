@@ -311,6 +311,30 @@ test.describe('folder', () => {
       await expect(folderItem).toHaveClass(/active/);
     });
 
+    test('should disable the batch archive when only folders are selected', async ({ page }) => {
+      await createMockFiles(page);
+      await createMockFolder(page, 'Only Folder');
+      await waitForFiles(page);
+
+      const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+      const folderItem = page.locator('.folder-row:has-text("Only Folder")');
+      const archiveIcon = page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_archive/i);
+
+      await fileItem.click();
+      await folderItem.click();
+      await fileItem.click();
+
+      await expect(archiveIcon).toHaveClass(/cursor-not-allowed/);
+      await expect(archiveIcon).toHaveClass(/opacity-50/);
+
+      await archiveIcon.click();
+
+      await expect(page.getByText(/folders cannot be archived/i)).toBeHidden({ timeout: 100 });
+      await expect(folderItem).toHaveClass(/active/);
+    });
+
     test('should open a folder without a warning after a batch trash', async ({ page }) => {
       await createMockFiles(page);
       await createMockFolder(page, 'Target Folder');

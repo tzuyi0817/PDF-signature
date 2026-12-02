@@ -25,8 +25,11 @@ const emit = defineEmits<Emits>();
 const { t } = useI18n();
 
 const isRestoring = computed(() => type !== 'file' && usePdfStore().hasRestoring);
+const isArchiveDisabled = computed(() => batch.size === 0 && folderBatch.size > 0);
 
 async function batchMoveToArchive() {
+  if (isArchiveDisabled.value) return;
+
   const { batchAddArchive, documentsOf } = usePdfStore();
   const documents = documentsOf(batch, 'file');
 
@@ -92,7 +95,8 @@ async function batchReduction() {
     <svg-icon
       v-if="type === 'file'"
       name="archive"
-      class="h-6 w-6"
+      :class="['h-6 w-6', { 'cursor-not-allowed opacity-50': isArchiveDisabled }]"
+      :disabled="isArchiveDisabled"
       @click="batchMoveToArchive"
     />
     <svg-icon
