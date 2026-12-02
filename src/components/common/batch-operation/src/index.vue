@@ -13,6 +13,7 @@ interface Props {
 
 interface Emits {
   clearBatch: [];
+  deselectFiles: [pdfIds: string[]];
   openWarnPopup: [];
   batchMoveToFolder: [];
 }
@@ -33,7 +34,10 @@ async function batchMoveToArchive() {
     showToast({ message: t('folder.cannot_archive'), type: 'warn' });
   }
 
-  emit('clearBatch');
+  emit(
+    'deselectFiles',
+    [...documents].map(({ PDFId }) => PDFId),
+  );
 
   if (documents.size > 0) {
     await batchAddArchive(documents);

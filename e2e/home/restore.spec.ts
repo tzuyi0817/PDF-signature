@@ -159,6 +159,24 @@ test.describe('restore while the list is saving', () => {
     await expect(selectAll).toHaveAttribute('aria-checked', 'mixed');
   });
 
+  test('drops a batch restored document from the selection', async ({ page }) => {
+    const card = page.locator(`li.sign-file:has-text("${name}")`);
+
+    await archiveFromFileTab(page, MOCK_FILES[1].name);
+    await card.click();
+    await page
+      .locator('div.flex.gap-3:has([title="#icon-ic_reduction"])')
+      .first()
+      .getByTitle(/#icon-ic_reduction/i)
+      .click();
+    await expect(card).toHaveCount(0);
+    await expect.poll(() => readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).not.toContain(PDFId);
+
+    await archiveFromFileTab(page, name);
+
+    await expect(card).not.toHaveClass(/active/);
+  });
+
   test('closes the mobile menu when restoring from it', async ({ page }) => {
     const card = page.locator(`li.sign-file:has-text("${name}")`);
     const menu = card.locator('.sign-file-more');

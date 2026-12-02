@@ -290,6 +290,47 @@ test.describe('folder', () => {
       await expect(page.getByText(/switching folders will clear the current selection/i)).toBeHidden();
       await expect(page.locator('nav').getByText('Target Folder')).toBeInViewport();
     });
+
+    test('should keep a selected folder selected after a batch archive', async ({ page }) => {
+      await createMockFiles(page);
+      await createMockFolder(page, 'Kept Folder');
+      await waitForFiles(page);
+
+      const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+      const folderItem = page.locator('.folder-row:has-text("Kept Folder")');
+
+      await fileItem.click();
+      await folderItem.click();
+      await page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_archive/i)
+        .click();
+
+      await expect(page.getByText(/folders cannot be archived/i)).toBeVisible();
+      await expect(fileItem).toHaveCount(0);
+      await expect(folderItem).toHaveClass(/active/);
+    });
+
+    test('should open a folder without a warning after a batch trash', async ({ page }) => {
+      await createMockFiles(page);
+      await createMockFolder(page, 'Target Folder');
+      await waitForFiles(page);
+
+      const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+
+      await fileItem.click();
+      await page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_trash/i)
+        .click();
+      await expect(fileItem).toHaveCount(0);
+      await expect.poll(() => readStoredIds(page, IDB_KEY.TRASH_LIST)).toContain(MOCK_FILES[0].PDFId);
+
+      await page.locator('.folder-row:has-text("Target Folder")').click();
+
+      await expect(page.getByText(/switching folders will clear the current selection/i)).toBeHidden();
+      await expect(page.locator('nav').getByText('Target Folder')).toBeInViewport();
+    });
   });
 
   test.describe('file move operations', () => {
@@ -376,6 +417,30 @@ test.describe('folder', () => {
 
       await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
       await expect(modal).toBeHidden();
+    });
+
+    test('should keep the move dialog open and the selection when the move fails', async ({ page }) => {
+      await createMockFiles(page);
+      await createMockFolder(page, 'Failed Target');
+      await waitForFiles(page);
+
+      const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+      const modal = page.locator('.sign-popup');
+
+      await fileItem.click();
+      await page
+        .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+        .getByTitle(/#icon-ic_folder_move/i)
+        .click();
+      await modal.getByText('Failed Target').click();
+      await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+      await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+      await modal.getByRole('button', { name: /move here/i }).click();
+
+      await expect(page.getByText(/move failed/i)).toBeVisible();
+      await expect(modal.getByRole('button', { name: /move here/i })).toBeEnabled();
+      await expect(fileItem).toBeVisible();
+      await expect(fileItem).toHaveClass(/active/);
     });
 
     test('should batch move the folders selected this time', async ({ page }) => {

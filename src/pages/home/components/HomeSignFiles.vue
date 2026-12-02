@@ -215,6 +215,7 @@ defineExpose({ hasSelection, clearBatch });
           :batch="visibleBatch"
           :folder-batch="visibleFolderBatch"
           @clear-batch="clearVisible"
+          @deselect-files="pdfIds => deselect({ pdfIds, folderIds: [] })"
           @open-warn-popup="openWarnPopup"
           @batch-move-to-folder="openMoveModal"
         />

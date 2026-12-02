@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storeToRefs } from 'pinia';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Popup, showToast, SvgIcon } from '@/components/common';
@@ -23,7 +22,6 @@ const emit = defineEmits<Emits>();
 const { t } = useI18n();
 const moving = ref(false);
 const folderStore = useFolderStore();
-const { folderList } = storeToRefs(folderStore);
 
 /** 在 modal 裡瀏覽的目標資料夾 ID */
 const browsingFolderId = ref<string | null>(null);
@@ -47,7 +45,7 @@ const excludedFolderIds = computed(() => {
 
 /** 目前瀏覽層的子資料夾（排除自己及子資料夾以防止循環） */
 const currentChildren = computed(() => {
-  return folderList.value.filter(
+  return folderStore.folderList.filter(
     folder => folder.parentId === browsingFolderId.value && !excludedFolderIds.value.has(folder.folderId),
   );
 });
@@ -55,7 +53,7 @@ const currentChildren = computed(() => {
 /** 目前瀏覽層的麵包屑路徑 */
 const modalBreadcrumbs = computed(() => {
   const result: Pick<Folder, 'folderId' | 'name'>[] = [];
-  const folderMap = new Map(folderList.value.map(folder => [folder.folderId, folder]));
+  const folderMap = new Map(folderStore.folderList.map(folder => [folder.folderId, folder]));
   let currentId = browsingFolderId.value;
 
   while (currentId !== null) {
