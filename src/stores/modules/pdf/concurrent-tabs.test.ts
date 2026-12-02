@@ -1,18 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { createDocument, idb, setupPdfStoreTest, storedIds } from './test-helpers';
+import { createDocument, setupPdfStoreTest, storedIds, storedList, writeFromOtherTab } from './test-helpers';
 import { usePdfStore } from '.';
-import type { PDF } from '@/types/pdf';
 
 vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
-
-function storedList(key: string) {
-  return (idb.get(key) as PDF[] | undefined) ?? [];
-}
-
-function writeFromOtherTab(key: string, change: (list: PDF[]) => PDF[]) {
-  idb.set(key, change(storedList(key)));
-}
 
 describe('pdf store：另一個分頁同時寫入', () => {
   setupPdfStoreTest();

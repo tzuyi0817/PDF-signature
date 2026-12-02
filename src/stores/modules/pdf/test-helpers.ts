@@ -22,6 +22,14 @@ export function storedIds(key: string) {
   return (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
 }
 
+export function storedList(key: string) {
+  return (idb.get(key) as PDF[] | undefined) ?? [];
+}
+
+export function writeFromOtherTab(key: string, change: (list: PDF[]) => PDF[]) {
+  idb.set(key, change(storedList(key)));
+}
+
 export function setupPdfStoreTest() {
   beforeEach(() => {
     idb.clear();

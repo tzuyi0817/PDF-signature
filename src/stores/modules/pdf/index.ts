@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia';
-import { computed, reactive, ref, toRaw, type Ref } from 'vue';
+import { computed, reactive, ref, toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { getIdb, setIdb, updateIdb } from '@/utils/idb';
-import { createListDelta } from '@/utils/list-delta';
 import { useFolderStore } from '../folder';
+import { deleteStored, filterStored, mapStored, prependStored, removeStored } from './stored-list';
 import type { MenuTab } from '@/types/menu';
 import type { PDF, SignResult } from '@/types/pdf';
 
@@ -25,7 +25,6 @@ function createEmptyPDF(): PDF {
 /** 交易內發現已存的版本比這次存檔所基於的版本新，或已不在清單 */
 class StaleVersionError extends Error {}
 
-const listDelta = createListDelta<PDF>(({ PDFId }) => PDFId);
 const restoringIds = reactive(new Set<string>());
 const replacements = new WeakMap<PDF, PDF>();
 
@@ -153,7 +152,7 @@ export const usePdfStore = defineStore('pdf', () => {
     PDFList.value = added.concat(PDFList.value);
 
     try {
-      await updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => listDelta.prepend(stored, added));
+      await prependStored(IDB_KEY.PDF_LIST, added);
     } catch (error) {
       PDFList.value = PDFList.value.filter(entry => !items.includes(toRaw(entry)));
       throw error;
@@ -192,7 +191,7 @@ export const usePdfStore = defineStore('pdf', () => {
 
         if (!listed || listed.updateDate > basedOn) throw new StaleVersionError();
 
-        return listDelta.replace(stored, { ...next, folderId: listed.folderId });
+        return stored.map(item => (item === listed ? { ...next, folderId: listed.folderId } : item));
       });
     } catch (error) {
       const current = PDFList.value.find(item => toRaw(item) === next);
@@ -216,11 +215,7 @@ export const usePdfStore = defineStore('pdf', () => {
   function deletePDF(id: string) {
     PDFList.value = PDFList.value.filter(({ PDFId }) => id !== PDFId);
 
-    return updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => listDelta.remove(stored, new Set([id])));
-  }
-
-  function updatePDFIdb() {
-    return setIdb(IDB_KEY.PDF_LIST, PDFList.value);
+    return deleteStored(IDB_KEY.PDF_LIST, new Set([id]));
   }
 
   async function getArchive() {
@@ -238,10 +233,11 @@ export const usePdfStore = defineStore('pdf', () => {
   function addArchive(PDF: PDF) {
     const latest = latestOf(toRaw(PDF));
 
-    deletePDF(latest.PDFId);
+    PDFList.value = PDFList.value.filter(({ PDFId }) => PDFId !== latest.PDFId);
     archiveList.value = [latest, ...archiveList.value.filter(({ PDFId }) => PDFId !== latest.PDFId)];
+    removeStored(IDB_KEY.PDF_LIST, [latest]);
 
-    return updateArchiveIdb();
+    return prependStored(IDB_KEY.ARCHIVE_LIST, [latest]);
   }
 
   async function batchAddArchive(documents: Set<PDF>) {
@@ -252,37 +248,42 @@ export const usePdfStore = defineStore('pdf', () => {
     archiveList.value = [...archived.toReversed(), ...archiveList.value.filter(({ PDFId }) => !ids.has(PDFId))];
 
     try {
-      await updateArchiveIdb();
-      await updatePDFIdb();
+      await prependStored(IDB_KEY.ARCHIVE_LIST, archived.toReversed());
+      await removeStored(IDB_KEY.PDF_LIST, archived);
     } catch (error) {
       const targets = new Set(archived.map(item => latestOf(item)));
       const returned = archiveList.value
         .map(item => toRaw(item))
         .filter(item => targets.has(item) && PDFList.value.every(({ PDFId }) => PDFId !== item.PDFId));
 
+      const relisted = returned.map(item => sanitizeFolderId(item)).toReversed();
+
       archiveList.value = archiveList.value.filter(item => !returned.includes(toRaw(item)));
-      PDFList.value = returned
-        .map(item => sanitizeFolderId(item))
-        .toReversed()
-        .concat(PDFList.value);
-      await Promise.allSettled([updateArchiveIdb(), updatePDFIdb()]);
+      PDFList.value = relisted.concat(PDFList.value);
+      await Promise.allSettled([
+        ...syncStored(IDB_KEY.ARCHIVE_LIST, archiveList.value, [...targets]),
+        ...syncStored(IDB_KEY.PDF_LIST, PDFList.value, [...targets]),
+      ]);
 
       throw error;
     }
   }
 
-  function deleteArchive(id: string) {
-    archiveList.value = archiveList.value.filter(({ PDFId }) => id !== PDFId);
+  /** 寫入失敗後，讓已存清單裡這幾份文件的去留與記憶體清單一致；不動其他文件 */
+  function syncStored(key: string, list: readonly PDF[], documents: readonly PDF[]) {
+    const ids = new Set(documents.map(({ PDFId }) => PDFId));
+    const present = list.filter(({ PDFId }) => ids.has(PDFId));
+    const absent = documents.filter(({ PDFId }) => present.every(item => item.PDFId !== PDFId));
+    const writes: Promise<void>[] = [];
 
-    return updateArchiveIdb();
+    if (present.length > 0) writes.push(prependStored(key, present));
+    if (absent.length > 0) writes.push(removeStored(key, absent));
+
+    return writes;
   }
 
   function batchReductionArchive(documents: Set<PDF>) {
-    return restoreDocuments(documents, archiveList, updateArchiveIdb);
-  }
-
-  function updateArchiveIdb() {
-    return setIdb(IDB_KEY.ARCHIVE_LIST, archiveList.value);
+    return restoreDocuments(documents, 'archive');
   }
 
   async function getTrash() {
@@ -300,19 +301,29 @@ export const usePdfStore = defineStore('pdf', () => {
   function addTrash(PDF: PDF, type?: MenuTab) {
     const latest = latestOf(toRaw(PDF));
 
-    if (!type || type === 'file') deletePDF(latest.PDFId);
-    if (!type || type === 'archive') deleteArchive(latest.PDFId);
+    const trashed = { ...latest, trashDate: Date.now() };
 
-    trashList.value = [
-      { ...latest, trashDate: Date.now() },
-      ...trashList.value.filter(({ PDFId }) => PDFId !== latest.PDFId),
-    ];
+    if (!type || type === 'file') {
+      PDFList.value = PDFList.value.filter(({ PDFId }) => PDFId !== latest.PDFId);
+      removeStored(IDB_KEY.PDF_LIST, [latest]);
+    }
 
-    return updateTrashIdb();
+    if (!type || type === 'archive') {
+      archiveList.value = archiveList.value.filter(({ PDFId }) => PDFId !== latest.PDFId);
+      removeStored(IDB_KEY.ARCHIVE_LIST, [latest]);
+    }
+
+    trashList.value = [trashed, ...trashList.value.filter(({ PDFId }) => PDFId !== latest.PDFId)];
+
+    return prependStored(IDB_KEY.TRASH_LIST, [trashed]);
   }
 
   function batchAddTrash(documents: Set<PDF>, type: MenuTab) {
-    for (const PDF of newestPerId(documents)) {
+    const moved = newestPerId(documents);
+    const trashed = moved.map(PDF => ({ ...PDF, trashDate: Date.now() }));
+    const writes: Promise<void>[] = [];
+
+    for (const PDF of trashed) {
       if (type === 'file') {
         PDFList.value = PDFList.value.filter(({ PDFId }) => PDF.PDFId !== PDFId);
       }
@@ -321,13 +332,13 @@ export const usePdfStore = defineStore('pdf', () => {
         archiveList.value = archiveList.value.filter(({ PDFId }) => PDF.PDFId !== PDFId);
       }
 
-      trashList.value = [
-        { ...PDF, trashDate: Date.now() },
-        ...trashList.value.filter(({ PDFId }) => PDFId !== PDF.PDFId),
-      ];
+      trashList.value = [PDF, ...trashList.value.filter(({ PDFId }) => PDFId !== PDF.PDFId)];
     }
 
-    return Promise.all([updatePDFIdb(), updateArchiveIdb(), updateTrashIdb()]);
+    if (type === 'file') writes.push(removeStored(IDB_KEY.PDF_LIST, moved));
+    if (type === 'archive') writes.push(removeStored(IDB_KEY.ARCHIVE_LIST, moved));
+
+    return Promise.all([...writes, prependStored(IDB_KEY.TRASH_LIST, trashed.toReversed())]);
   }
 
   function deleteTrash(id?: string) {
@@ -335,22 +346,24 @@ export const usePdfStore = defineStore('pdf', () => {
 
     trashList.value = trashList.value.filter(({ PDFId }) => id !== PDFId);
 
-    return updateTrashIdb();
+    return deleteStored(IDB_KEY.TRASH_LIST, new Set([id]));
   }
 
   function batchDeleteTrash(documents: Set<PDF>) {
-    for (const PDF of documents) {
-      trashList.value = trashList.value.filter(({ PDFId }) => PDF.PDFId !== PDFId);
-    }
+    const ids = new Set([...documents].map(({ PDFId }) => PDFId));
 
-    return updateTrashIdb();
+    trashList.value = trashList.value.filter(({ PDFId }) => !ids.has(PDFId));
+
+    return deleteStored(IDB_KEY.TRASH_LIST, ids);
   }
 
   function batchReductionTrash(documents: Set<PDF>) {
-    return restoreDocuments(documents, trashList, updateTrashIdb);
+    return restoreDocuments(documents, 'trash');
   }
 
-  async function restoreDocuments(documents: Set<PDF>, list: Ref<PDF[]>, persist: () => Promise<void>) {
+  async function restoreDocuments(documents: Set<PDF>, source: 'archive' | 'trash') {
+    const list = source === 'archive' ? archiveList : trashList;
+    const key = source === 'archive' ? IDB_KEY.ARCHIVE_LIST : IDB_KEY.TRASH_LIST;
     const requested = [...documents].filter(({ PDFId }) => !restoringIds.has(PDFId));
     const ids = new Set(requested.map(({ PDFId }) => PDFId));
 
@@ -370,7 +383,7 @@ export const usePdfStore = defineStore('pdf', () => {
       list.value = list.value.filter(item => !targets.has(toRaw(item)));
 
       try {
-        await persist();
+        await removeStored(key, removed);
       } catch (error) {
         const current = list.value;
         const restored = removed.filter(({ PDFId }) => current.every(item => item.PDFId !== PDFId));
@@ -386,17 +399,11 @@ export const usePdfStore = defineStore('pdf', () => {
   function filterTrash() {
     const MAX_DAY = 30 * 24 * 60 * 60 * 1000;
     const now = Date.now();
+    const isKept = ({ trashDate }: PDF) => !trashDate || now - trashDate < MAX_DAY;
 
-    trashList.value = trashList.value.filter(({ trashDate }) => {
-      if (!trashDate) return true;
-      return now - trashDate < MAX_DAY;
-    });
+    trashList.value = trashList.value.filter(pdf => isKept(pdf));
 
-    return updateTrashIdb();
-  }
-
-  function updateTrashIdb() {
-    return setIdb(IDB_KEY.TRASH_LIST, trashList.value);
+    return filterStored(IDB_KEY.TRASH_LIST, isKept);
   }
 
   /** 檔案原資料夾已不存在時，還原至根目錄 */
@@ -422,8 +429,8 @@ export const usePdfStore = defineStore('pdf', () => {
       }
     }
 
-    const moving = updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => {
-      return listDelta.patch(stored, pdfIds, pdf => ({ ...pdf, folderId: targetFolderId }));
+    const moving = mapStored(IDB_KEY.PDF_LIST, pdf => {
+      return pdfIds.has(pdf.PDFId) ? { ...pdf, folderId: targetFolderId } : pdf;
     });
 
     return moving.catch((error: unknown) => {
@@ -460,13 +467,12 @@ export const usePdfStore = defineStore('pdf', () => {
         folderId: undefined,
       }));
 
-    // batchAddTrash 會一併寫入三份清單的 IDB，涵蓋上方的 folderId 清理
-    if (trashedFiles.length > 0) return batchAddTrash(new Set(trashedFiles), 'file');
-
+    const clearStoredFolderId = (pdf: PDF) => (isInDeletedFolder(pdf) ? { ...pdf, folderId: undefined } : pdf);
     const updates: Promise<unknown>[] = [];
 
-    if (trashChanged) updates.push(updateTrashIdb());
-    if (archiveChanged) updates.push(updateArchiveIdb());
+    if (trashChanged) updates.push(mapStored(IDB_KEY.TRASH_LIST, clearStoredFolderId));
+    if (archiveChanged) updates.push(mapStored(IDB_KEY.ARCHIVE_LIST, clearStoredFolderId));
+    if (trashedFiles.length > 0) updates.push(batchAddTrash(new Set(trashedFiles), 'file'));
 
     return Promise.all(updates);
   }
