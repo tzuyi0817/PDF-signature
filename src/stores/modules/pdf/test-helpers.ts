@@ -22,7 +22,13 @@ export const idbKeyvalMock = {
 export function readStoredList<T>(key: unknown, isItem: (value: unknown) => value is T) {
   const value = idb.get(key);
 
-  return isArray(value) ? value.filter(isItem) : undefined;
+  if (value === undefined) return;
+
+  if (!isArray(value) || !value.every(isItem)) {
+    throw new TypeError(`${String(key)} holds an unexpected value`);
+  }
+
+  return value;
 }
 
 function isPDF(value: unknown): value is PDF {
