@@ -8,6 +8,7 @@ const setIdbValue = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock('idb-keyval', () => ({
   get: () => Promise.resolve(),
   set: setIdbValue,
+  update: setIdbValue,
   del: () => Promise.resolve(),
 }));
 

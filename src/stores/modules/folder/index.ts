@@ -1,8 +1,48 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { getIdb, setIdb } from '@/utils/idb';
+import { getIdb, updateIdb } from '@/utils/idb';
 import type { Folder } from '@/types/folder';
+
+/** 遞迴收集清單中某個資料夾底下的所有子資料夾 ID */
+function descendantIdsOf(folders: readonly Folder[], folderId: string): Set<string> {
+  const result = new Set<string>();
+  const stack = [folderId];
+
+  while (stack.length > 0) {
+    const parentId = stack.pop();
+
+    for (const f of folders) {
+      if (f.parentId === parentId && !result.has(f.folderId)) {
+        result.add(f.folderId);
+        stack.push(f.folderId);
+      }
+    }
+  }
+
+  return result;
+}
+
+/**
+ * 對 IndexedDB 裡的資料夾清單套用差異：在單一交易內讀出已存的清單、套用這次操作再寫回，
+ * 不把整份記憶體清單蓋回去，其他分頁期間的變更因此得以保留。
+ */
+function updateStoredFolders(change: (stored: Folder[]) => Folder[]) {
+  return updateIdb<Folder[]>(IDB_KEY.FOLDER_LIST, (stored = []) => change(stored));
+}
+
+/** 從已存清單刪除資料夾，連同已存清單裡它們底下的子資料夾（含其他分頁建立的） */
+function deleteStoredFolders(folderIds: ReadonlySet<string>) {
+  return updateStoredFolders(stored => {
+    const deleted = new Set(folderIds);
+
+    for (const folderId of folderIds) {
+      for (const id of descendantIdsOf(stored, folderId)) deleted.add(id);
+    }
+
+    return stored.filter(f => !deleted.has(f.folderId));
+  });
+}
 
 export const useFolderStore = defineStore(
   'folder',
@@ -65,9 +105,10 @@ export const useFolderStore = defineStore(
       };
 
       folderList.value.unshift(folder);
-      updateFolderIdb();
 
-      return folder;
+      const promise = updateStoredFolders(stored => [folder, ...stored.filter(f => f.folderId !== folder.folderId)]);
+
+      return { folder, promise };
     }
 
     /** 重新命名資料夾 */
@@ -76,10 +117,14 @@ export const useFolderStore = defineStore(
 
       if (!folder) return;
 
-      folder.name = name;
-      folder.updateDate = Date.now();
+      const updateDate = Date.now();
 
-      return updateFolderIdb();
+      folder.name = name;
+      folder.updateDate = updateDate;
+
+      return updateStoredFolders(stored => {
+        return stored.map(f => (f.folderId === folderId ? { ...f, name, updateDate } : f));
+      });
     }
 
     /** 刪除資料夾及其所有子資料夾 */
@@ -90,7 +135,7 @@ export const useFolderStore = defineStore(
 
       folderList.value = folderList.value.filter(f => !idsToDelete.has(f.folderId));
 
-      return { deletedIds: idsToDelete, promise: updateFolderIdb() };
+      return { deletedIds: idsToDelete, promise: deleteStoredFolders(new Set([folderId])) };
     }
 
     /** 批次刪除多個資料夾及其所有子資料夾（單次 IDB 寫入） */
@@ -107,7 +152,7 @@ export const useFolderStore = defineStore(
 
       folderList.value = folderList.value.filter(f => !allDeletedIds.has(f.folderId));
 
-      return { deletedIds: allDeletedIds, promise: updateFolderIdb() };
+      return { deletedIds: allDeletedIds, promise: deleteStoredFolders(folderIds) };
     }
 
     /** 導覽至指定資料夾 */
@@ -135,7 +180,21 @@ export const useFolderStore = defineStore(
 
       if (previous.size === 0) return;
 
-      return updateFolderIdb().catch((error: unknown) => {
+      const moved = new Map([...previous.keys()].map(folder => [folder.folderId, folder.updateDate]));
+      const moving = updateStoredFolders(stored => {
+        if (targetParentId !== null && stored.every(f => f.folderId !== targetParentId)) return stored;
+
+        return stored.map(f => {
+          const updateDate = moved.get(f.folderId);
+
+          if (updateDate === undefined) return f;
+          if (targetParentId !== null && descendantIdsOf(stored, f.folderId).has(targetParentId)) return f;
+
+          return { ...f, parentId: targetParentId, updateDate };
+        });
+      });
+
+      return moving.catch((error: unknown) => {
         for (const [folder, snapshot] of previous) {
           if (folder.parentId === targetParentId) Object.assign(folder, snapshot);
         }
@@ -165,26 +224,7 @@ export const useFolderStore = defineStore(
 
     /** 遞迴收集所有子資料夾 ID */
     function collectDescendantIds(folderId: string): Set<string> {
-      const result = new Set<string>();
-      const stack = [folderId];
-
-      while (stack.length > 0) {
-        const parentId = stack.pop();
-
-        for (const f of folderList.value) {
-          if (f.parentId === parentId && !result.has(f.folderId)) {
-            result.add(f.folderId);
-            stack.push(f.folderId);
-          }
-        }
-      }
-
-      return result;
-    }
-
-    /** 寫入 IDB */
-    function updateFolderIdb() {
-      return setIdb(IDB_KEY.FOLDER_LIST, folderList.value);
+      return descendantIdsOf(folderList.value, folderId);
     }
 
     return {
@@ -202,7 +242,6 @@ export const useFolderStore = defineStore(
       moveFolder,
       batchMoveFolders,
       collectDescendantIds,
-      updateFolderIdb,
     };
   },
   {

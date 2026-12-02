@@ -1,0 +1,108 @@
+import { createPinia, setActivePinia } from 'pinia';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDB_KEY } from '@/constants/idb';
+import { idb } from '../pdf/test-helpers';
+import { useFolderStore } from '.';
+import type { Folder } from '@/types/folder';
+
+vi.mock('idb-keyval', async () => (await import('../pdf/test-helpers')).idbKeyvalMock);
+
+function folder(folderId: string, parentId: string | null = null): Folder {
+  return { folderId, name: folderId, parentId, createDate: 0, updateDate: 0 };
+}
+
+function stored() {
+  return (idb.get(IDB_KEY.FOLDER_LIST) as Folder[] | undefined) ?? [];
+}
+
+function storedParents() {
+  return Object.fromEntries(stored().map(({ folderId, parentId }) => [folderId, parentId]));
+}
+
+async function loadFolders(folders: Folder[]) {
+  const store = useFolderStore();
+
+  idb.set(IDB_KEY.FOLDER_LIST, folders);
+  await store.getFolders();
+
+  return store;
+}
+
+function writeFromOtherTab(change: (list: Folder[]) => Folder[]) {
+  idb.set(IDB_KEY.FOLDER_LIST, change(stored()));
+}
+
+describe('folder store：另一個分頁同時寫入', () => {
+  beforeEach(() => {
+    idb.clear();
+    setActivePinia(createPinia());
+  });
+
+  it('建立資料夾時保留另一個分頁建立的資料夾', async () => {
+    const store = await loadFolders([folder('mine')]);
+
+    writeFromOtherTab(list => [folder('other-tab'), ...list]);
+
+    const { folder: created, promise } = store.createFolder('new');
+
+    await promise;
+
+    expect(stored().map(({ folderId }) => folderId)).toEqual([created.folderId, 'other-tab', 'mine']);
+  });
+
+  it('重新命名時保留另一個分頁建立的資料夾與搬動的位置', async () => {
+    const store = await loadFolders([folder('mine'), folder('parent')]);
+
+    writeFromOtherTab(() => [folder('other-tab'), folder('mine', 'parent'), folder('parent')]);
+    await store.renameFolder('mine', 'renamed');
+
+    expect(stored().map(({ folderId, name, parentId }) => ({ folderId, name, parentId }))).toEqual([
+      { folderId: 'other-tab', name: 'other-tab', parentId: null },
+      { folderId: 'mine', name: 'renamed', parentId: 'parent' },
+      { folderId: 'parent', name: 'parent', parentId: null },
+    ]);
+  });
+
+  it.each<[string, (store: ReturnType<typeof useFolderStore>) => Promise<void>]>([
+    ['刪除', store => store.deleteFolder('mine').promise],
+    ['批次刪除', store => store.batchDeleteFolders(new Set(['mine'])).promise],
+  ])('%s資料夾時保留另一個分頁建立的資料夾，並一併刪除它在該資料夾下建立的子資料夾', async (_, remove) => {
+    const store = await loadFolders([folder('mine'), folder('child', 'mine')]);
+
+    writeFromOtherTab(list => [folder('other-tab'), folder('other-child', 'child'), ...list]);
+    await remove(store);
+
+    expect(stored().map(({ folderId }) => folderId)).toEqual(['other-tab']);
+  });
+
+  it('移動資料夾時保留另一個分頁建立的資料夾與改過的名稱', async () => {
+    const store = await loadFolders([folder('mine'), folder('target')]);
+
+    writeFromOtherTab(() => [folder('other-tab'), { ...folder('mine'), name: 'renamed' }, folder('target')]);
+    await store.batchMoveFolders(new Set(['mine']), 'target');
+
+    expect(stored().map(({ folderId, name, parentId }) => ({ folderId, name, parentId }))).toEqual([
+      { folderId: 'other-tab', name: 'other-tab', parentId: null },
+      { folderId: 'mine', name: 'renamed', parentId: 'target' },
+      { folderId: 'target', name: 'target', parentId: null },
+    ]);
+  });
+
+  it('另一個分頁已把目標搬進要移動的資料夾時，不寫入會形成循環的移動', async () => {
+    const store = await loadFolders([folder('mine'), folder('target')]);
+
+    writeFromOtherTab(() => [folder('mine'), folder('target', 'mine')]);
+    await store.batchMoveFolders(new Set(['mine']), 'target');
+
+    expect(storedParents()).toEqual({ mine: null, target: 'mine' });
+  });
+
+  it('另一個分頁已刪除目標資料夾時，不把資料夾搬進不存在的位置', async () => {
+    const store = await loadFolders([folder('mine'), folder('target')]);
+
+    writeFromOtherTab(() => [folder('mine')]);
+    await store.batchMoveFolders(new Set(['mine']), 'target');
+
+    expect(storedParents()).toEqual({ mine: null });
+  });
+});
