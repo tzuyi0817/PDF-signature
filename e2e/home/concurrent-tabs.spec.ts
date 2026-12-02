@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { archiveMockFile, createMockFiles, MOCK_FILES } from '../mocks/file';
-import { createMockFolder, deleteMockFolder } from '../mocks/folder';
+import { createMockFolder, deleteMockFolder, moveMockFolder } from '../mocks/folder';
 
 test.describe('home in two tabs', () => {
   test('shows what the other tab saved without reloading', async ({ page, context }) => {
@@ -48,5 +48,34 @@ test.describe('home in two tabs', () => {
 
     await expect(modal).toBeHidden();
     await expect(fileItem).toBeVisible();
+  });
+
+  test('reports a failure when the other tab moves the folder open in the move dialog into the folder being moved', async ({
+    page,
+    context,
+  }) => {
+    const otherTab = await context.newPage();
+    const modal = page.locator('.sign-popup');
+    const moverRow = page.locator('.folder-row:has-text("Mover folder")');
+    const targetRow = page.locator('.folder-row:has-text("Target folder")');
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await otherTab.goto('/', { waitUntil: 'domcontentloaded' });
+
+    const mover = await createMockFolder(page, 'Mover folder');
+    const target = await createMockFolder(page, 'Target folder');
+
+    await expect(otherTab.locator('.folder-row:has-text("Target folder")')).toBeVisible();
+    await moverRow.locator('svg[title*="folder_move"]').click();
+    await modal.getByText(target.name).click();
+
+    await moveMockFolder(otherTab, target.folderId, mover.folderId);
+    await expect(targetRow).toBeHidden();
+
+    await modal.getByRole('button', { name: /move here/i }).click();
+
+    await expect(page.getByText(/move failed/i)).toBeVisible();
+    await expect(modal).toBeVisible();
+    await expect(moverRow).toBeVisible();
   });
 });

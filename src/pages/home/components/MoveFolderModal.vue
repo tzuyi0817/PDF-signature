@@ -20,10 +20,10 @@ interface Emits {
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 const { t } = useI18n();
+const folderStore = useFolderStore();
 const moving = ref(false);
 /** 在 modal 裡瀏覽的目標資料夾 ID */
 const browsingFolderId = ref<string | null>(null);
-const folderStore = useFolderStore();
 
 /** 移動資料夾時需排除的 ID 集合（所有被移動的資料夾及其子資料夾） */
 const excludedFolderIds = computed(() => {
@@ -82,16 +82,22 @@ async function confirmMove() {
 
   const promises: Promise<void>[] = [];
 
+  if (props.movingFolderIds.size > 0) {
+    const result = folderStore.batchMoveFolders(props.movingFolderIds, browsingFolderId.value);
+
+    if (!result) {
+      showToast({ message: t('folder.move_failed'), type: 'error' });
+      moving.value = false;
+      return;
+    }
+
+    promises.push(result);
+  }
+
   if (props.pdfIds.size > 0) {
     const { moveFilesToFolder } = usePdfStore();
 
     promises.push(moveFilesToFolder(props.pdfIds, browsingFolderId.value));
-  }
-
-  if (props.movingFolderIds.size > 0) {
-    const result = folderStore.batchMoveFolders(props.movingFolderIds, browsingFolderId.value);
-
-    if (result) promises.push(result);
   }
 
   try {
