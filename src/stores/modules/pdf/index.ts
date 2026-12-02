@@ -1,62 +1,43 @@
 import { defineStore } from 'pinia';
-import { computed, reactive, ref, toRaw } from 'vue';
+import { computed, ref, toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { getIdb, setIdb } from '@/utils/idb';
+import { getIdb } from '@/utils/idb';
 import { watchStoredWrites } from '@/utils/tab-sync';
 import { useFolderStore } from '../folder';
-import { deleteStored, filterStored, mapStored, prependStored, removeStored, updateStored } from './stored-list';
+import { useCurrentPDF } from './current-pdf';
+import {
+  deleteStored,
+  filterStored,
+  mapStored,
+  prependStored,
+  removeStored,
+  syncStored,
+  updateStored,
+} from './stored-list';
+import {
+  isRestoring,
+  latestOf,
+  mergeReloaded,
+  newestPerId,
+  replacements,
+  restoringIds,
+  StaleVersionError,
+} from './versions';
 import type { MenuTab } from '@/types/menu';
-import type { PDF, SignResult } from '@/types/pdf';
-
-function createEmptyPDF(): PDF {
-  return {
-    PDFId: '',
-    name: '',
-    updateDate: 0,
-    data: null,
-    pages: 0,
-    canvas: [],
-    trashDate: 0,
-    isUpdate: false,
-    width: 0,
-    height: 0,
-  };
-}
-
-/** 交易內發現已存的版本比這次存檔所基於的版本新，或已不在清單 */
-class StaleVersionError extends Error {}
-
-const restoringIds = reactive(new Set<string>());
-const replacements = new WeakMap<PDF, PDF>();
-
-function isRestoring(id: string) {
-  return restoringIds.has(id);
-}
-
-function latestOf(item: PDF): PDF {
-  const next = replacements.get(item);
-
-  return next ? latestOf(next) : item;
-}
-
-function isSameVersion(a: PDF, b: PDF) {
-  return a.updateDate === b.updateDate && a.folderId === b.folderId && a.trashDate === b.trashDate;
-}
-
-function newestPerId(items: Iterable<PDF>): PDF[] {
-  const newest = new Map<string, PDF>();
-
-  for (const item of items) {
-    const PDF = latestOf(toRaw(item));
-    const kept = newest.get(PDF.PDFId);
-
-    if (!kept || PDF.updateDate > kept.updateDate) newest.set(PDF.PDFId, PDF);
-  }
-  return [...newest.values()];
-}
+import type { PDF } from '@/types/pdf';
 
 export const usePdfStore = defineStore('pdf', () => {
-  const currentPDF = ref<PDF>(createEmptyPDF());
+  const {
+    currentPDF,
+    getCurrentPDF,
+    setCurrentPDF,
+    clearCurrentPDF,
+    setCurrentPDFName,
+    setCurrentPDFSignResult,
+    restoreCurrentPDF,
+    setCurrentPDFBackground,
+    renameCurrentPDFId,
+  } = useCurrentPDF();
   const PDFList = ref<PDF[]>([]);
   const archiveList = ref<PDF[]>([]);
   const trashList = ref<PDF[]>([]);
@@ -73,66 +54,6 @@ export const usePdfStore = defineStore('pdf', () => {
     return new Set(lists[type].filter(({ PDFId }) => ids.has(PDFId)));
   }
 
-  async function getCurrentPDF() {
-    const stored = await getIdb<PDF>(IDB_KEY.CURRENT_PDF);
-
-    if (!stored) return;
-
-    currentPDF.value = stored;
-
-    return stored;
-  }
-
-  async function setCurrentPDF(PDF: PDF) {
-    const { currentFolderId } = useFolderStore();
-    const next = { ...PDF, folderId: currentFolderId ?? undefined };
-
-    await setIdb(IDB_KEY.CURRENT_PDF, next);
-    currentPDF.value = next;
-  }
-
-  async function clearCurrentPDF() {
-    const empty: PDF = { ...createEmptyPDF(), folderId: undefined };
-
-    await setIdb(IDB_KEY.CURRENT_PDF, empty);
-    currentPDF.value = empty;
-  }
-
-  async function setCurrentPDFName(name: string) {
-    const next = { ...currentPDF.value, name };
-
-    await setIdb(IDB_KEY.CURRENT_PDF, next);
-    currentPDF.value = next;
-  }
-
-  /** 寫入一次簽署的結果：新的 overlay 排在既有的之後（既有的不動），並更新第一頁縮圖；原始檔保留 */
-  async function setCurrentPDFSignResult({ overlays, thumbnail }: SignResult, updateDate = Date.now()) {
-    const signed = {
-      ...currentPDF.value,
-      overlays: [...(currentPDF.value.overlays ?? []), ...overlays],
-      thumbnail,
-      background: undefined,
-      updateDate,
-    };
-
-    await setIdb(IDB_KEY.CURRENT_PDF, signed);
-    currentPDF.value = signed;
-  }
-
-  async function restoreCurrentPDF(PDF: PDF) {
-    currentPDF.value = PDF;
-    await setIdb(IDB_KEY.CURRENT_PDF, PDF);
-  }
-
-  async function setCurrentPDFBackground(PDF: PDF, background: File | undefined) {
-    if (toRaw(currentPDF.value) !== toRaw(PDF)) return;
-
-    const next = { ...currentPDF.value, background };
-
-    currentPDF.value = next;
-    await setIdb(IDB_KEY.CURRENT_PDF, next);
-  }
-
   async function getPDF() {
     const stored = await getIdb<PDF[]>(IDB_KEY.PDF_LIST);
 
@@ -146,8 +67,7 @@ export const usePdfStore = defineStore('pdf', () => {
   }
 
   /**
-   * 其他分頁寫入後重讀一份清單。沒變的文件沿用記憶體裡原本的物件，
-   * 換了版本的記進 `replacements`，握著舊版的地方才找得到新版。
+   * 其他分頁寫入後重讀一份清單。
    * 檔案清單裡資料夾已不存在的文件，在記憶體中歸到根目錄（已存的資料不改）。
    *
    * @returns 讀取期間本分頁又寫入、或有還原進行中而沒有套用時為 `false`
@@ -167,19 +87,9 @@ export const usePdfStore = defineStore('pdf', () => {
 
     if (!isUnchanged() || restoringIds.size > 0) return false;
 
-    const current = new Map(list.value.map(item => [item.PDFId, toRaw(item)]));
+    const normalize = key === IDB_KEY.PDF_LIST ? sanitizeFolderId : (item: PDF) => item;
 
-    list.value = newestPerId(stored).map(item => {
-      const next = key === IDB_KEY.PDF_LIST ? sanitizeFolderId(item) : item;
-      const kept = current.get(next.PDFId);
-
-      if (!kept) return next;
-      if (isSameVersion(kept, next)) return kept;
-
-      replacements.set(kept, next);
-
-      return next;
-    });
+    list.value = mergeReloaded(list.value, stored, normalize);
 
     return true;
   }
@@ -206,12 +116,7 @@ export const usePdfStore = defineStore('pdf', () => {
   async function addPDFAsCopy(PDF: PDF) {
     const PDFId = crypto.randomUUID();
 
-    if (currentPDF.value.PDFId === PDF.PDFId) {
-      const current = { ...currentPDF.value, PDFId };
-
-      await setIdb(IDB_KEY.CURRENT_PDF, current);
-      currentPDF.value = current;
-    }
+    if (currentPDF.value.PDFId === PDF.PDFId) await renameCurrentPDFId(PDFId);
     await addPDF({ ...PDF, PDFId });
   }
 
@@ -311,19 +216,6 @@ export const usePdfStore = defineStore('pdf', () => {
 
       throw error;
     }
-  }
-
-  /** 寫入失敗後，讓已存清單裡這幾份文件的去留與記憶體清單一致；不動其他文件 */
-  function syncStored(key: string, list: readonly PDF[], documents: readonly PDF[]) {
-    const ids = new Set(documents.map(({ PDFId }) => PDFId));
-    const present = list.filter(({ PDFId }) => ids.has(PDFId));
-    const absent = documents.filter(({ PDFId }) => present.every(item => item.PDFId !== PDFId));
-    const writes: Promise<void>[] = [];
-
-    if (present.length > 0) writes.push(prependStored(key, present));
-    if (absent.length > 0) writes.push(removeStored(key, absent));
-
-    return writes;
   }
 
   function batchReductionArchive(documents: Set<PDF>) {

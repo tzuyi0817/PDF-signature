@@ -48,6 +48,19 @@ export function removeStored(key: string, items: readonly PDF[]) {
   });
 }
 
+/** 寫入失敗後，讓已存清單裡這幾份文件的去留與記憶體清單一致；不動其他文件 */
+export function syncStored(key: string, list: readonly PDF[], documents: readonly PDF[]) {
+  const ids = new Set(documents.map(({ PDFId }) => PDFId));
+  const present = list.filter(({ PDFId }) => ids.has(PDFId));
+  const absent = documents.filter(({ PDFId }) => present.every(item => item.PDFId !== PDFId));
+  const writes: Promise<void>[] = [];
+
+  if (present.length > 0) writes.push(prependStored(key, present));
+  if (absent.length > 0) writes.push(removeStored(key, absent));
+
+  return writes;
+}
+
 /** 依 id 從已存清單刪除，不論版本 */
 export function deleteStored(key: string, ids: ReadonlySet<string>) {
   return filterStored(key, ({ PDFId }) => !ids.has(PDFId));
