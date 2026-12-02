@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, toRaw, type Ref } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { getIdb, setIdb } from '@/utils/idb';
+import { getIdb, setIdb, updateIdb } from '@/utils/idb';
+import { createListDelta } from '@/utils/list-delta';
 import { useFolderStore } from '../folder';
 import type { MenuTab } from '@/types/menu';
 import type { PDF, SignResult } from '@/types/pdf';
@@ -21,6 +22,10 @@ function createEmptyPDF(): PDF {
   };
 }
 
+/** 交易內發現已存的版本比這次存檔所基於的版本新，或已不在清單 */
+class StaleVersionError extends Error {}
+
+const listDelta = createListDelta<PDF>(({ PDFId }) => PDFId);
 const restoringIds = reactive(new Set<string>());
 const replacements = new WeakMap<PDF, PDF>();
 
@@ -143,33 +148,38 @@ export const usePdfStore = defineStore('pdf', () => {
   async function addPDFs(PDFs: PDF[]) {
     const items = PDFs.map(PDF => sanitizeFolderId({ ...PDF }));
 
-    PDFList.value = items.toReversed().concat(PDFList.value);
+    const added = items.toReversed();
+
+    PDFList.value = added.concat(PDFList.value);
 
     try {
-      await updatePDFIdb();
+      await updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => listDelta.prepend(stored, added));
     } catch (error) {
       PDFList.value = PDFList.value.filter(entry => !items.includes(toRaw(entry)));
       throw error;
     }
   }
 
-  async function updatePDF(PDF: PDF, basedOn: number | undefined) {
-    const found = PDFList.value.find(item => item.PDFId === PDF.PDFId);
-    const previous = found && basedOn !== undefined && found.updateDate <= basedOn ? found : undefined;
+  async function addPDFAsCopy(PDF: PDF) {
+    const PDFId = crypto.randomUUID();
 
-    if (!previous) {
-      const PDFId = crypto.randomUUID();
+    if (currentPDF.value.PDFId === PDF.PDFId) {
+      const current = { ...currentPDF.value, PDFId };
 
-      if (currentPDF.value.PDFId === PDF.PDFId) {
-        const current = { ...currentPDF.value, PDFId };
-
-        await setIdb(IDB_KEY.CURRENT_PDF, current);
-        currentPDF.value = current;
-      }
-      await addPDF({ ...PDF, PDFId });
-
-      return;
+      await setIdb(IDB_KEY.CURRENT_PDF, current);
+      currentPDF.value = current;
     }
+    await addPDF({ ...PDF, PDFId });
+  }
+
+  /**
+   * 存回一份從清單開啟的文件。清單那份（以 IndexedDB 裡的為準，可能被其他分頁改過）
+   * 仍是開啟時的版本（`updateDate` 不晚於 `basedOn`）才原地更新，否則以新的 id 另存，兩份都保留。
+   */
+  async function updatePDF(PDF: PDF, basedOn: number | undefined) {
+    const previous = PDFList.value.find(item => item.PDFId === PDF.PDFId);
+
+    if (!previous || basedOn === undefined || previous.updateDate > basedOn) return addPDFAsCopy(PDF);
 
     const next = { ...PDF, folderId: previous.folderId };
 
@@ -177,7 +187,13 @@ export const usePdfStore = defineStore('pdf', () => {
     replacements.set(toRaw(previous), next);
 
     try {
-      await updatePDFIdb();
+      await updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => {
+        const listed = stored.find(({ PDFId }) => PDFId === next.PDFId);
+
+        if (!listed || listed.updateDate > basedOn) throw new StaleVersionError();
+
+        return listDelta.replace(stored, { ...next, folderId: listed.folderId });
+      });
     } catch (error) {
       const current = PDFList.value.find(item => toRaw(item) === next);
 
@@ -191,6 +207,8 @@ export const usePdfStore = defineStore('pdf', () => {
         PDFList.value = PDFList.value.map(item => (item === current ? rolledBack : item));
       }
 
+      if (error instanceof StaleVersionError) return addPDFAsCopy(PDF);
+
       throw error;
     }
   }
@@ -198,7 +216,7 @@ export const usePdfStore = defineStore('pdf', () => {
   function deletePDF(id: string) {
     PDFList.value = PDFList.value.filter(({ PDFId }) => id !== PDFId);
 
-    return updatePDFIdb();
+    return updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => listDelta.remove(stored, new Set([id])));
   }
 
   function updatePDFIdb() {
@@ -404,7 +422,11 @@ export const usePdfStore = defineStore('pdf', () => {
       }
     }
 
-    return updatePDFIdb().catch((error: unknown) => {
+    const moving = updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => {
+      return listDelta.patch(stored, pdfIds, pdf => ({ ...pdf, folderId: targetFolderId }));
+    });
+
+    return moving.catch((error: unknown) => {
       for (const [pdf, original] of previous) {
         if (pdf.folderId === targetFolderId) pdf.folderId = original;
       }
