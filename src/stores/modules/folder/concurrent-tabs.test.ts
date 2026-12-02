@@ -106,3 +106,45 @@ describe('folder store：另一個分頁同時寫入', () => {
     expect(storedParents()).toEqual({ mine: null });
   });
 });
+
+describe('folder store：重讀其他分頁寫入後的清單', () => {
+  beforeEach(() => {
+    idb.clear();
+    setActivePinia(createPinia());
+  });
+
+  it('採用另一個分頁寫入的資料夾清單', async () => {
+    const store = await loadFolders([folder('mine')]);
+
+    writeFromOtherTab(() => [folder('other-tab'), { ...folder('mine'), name: 'renamed' }]);
+
+    await expect(store.reloadFolders()).resolves.toBe(true);
+    expect(store.folderList.map(({ folderId, name }) => ({ folderId, name }))).toEqual([
+      { folderId: 'other-tab', name: 'other-tab' },
+      { folderId: 'mine', name: 'renamed' },
+    ]);
+  });
+
+  it('目前瀏覽的資料夾被另一個分頁刪除時回到根目錄', async () => {
+    const store = await loadFolders([folder('mine')]);
+
+    store.navigateTo('mine');
+    writeFromOtherTab(() => []);
+    await store.reloadFolders();
+
+    expect(store.currentFolderId).toBeNull();
+  });
+
+  it('讀取期間本分頁又寫入時不套用，回傳 false', async () => {
+    const store = await loadFolders([folder('mine')]);
+
+    writeFromOtherTab(list => [folder('other-tab'), ...list]);
+
+    const reloading = store.reloadFolders();
+    const { promise } = store.createFolder('new');
+
+    await expect(reloading).resolves.toBe(false);
+    await promise;
+    expect(store.folderList.map(({ name }) => name)).toEqual(['new', 'mine']);
+  });
+});

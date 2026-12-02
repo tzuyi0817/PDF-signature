@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { getIdb, updateIdb } from '@/utils/idb';
+import { trackStoredWrite, watchStoredWrites } from '@/utils/tab-sync';
 import type { Folder } from '@/types/folder';
 
 /** 遞迴收集清單中某個資料夾底下的所有子資料夾 ID */
@@ -28,7 +29,9 @@ function descendantIdsOf(folders: readonly Folder[], folderId: string): Set<stri
  * 不把整份記憶體清單蓋回去，其他分頁期間的變更因此得以保留。
  */
 function updateStoredFolders(change: (stored: Folder[]) => Folder[]) {
-  return updateIdb<Folder[]>(IDB_KEY.FOLDER_LIST, (stored = []) => change(stored));
+  return trackStoredWrite(IDB_KEY.FOLDER_LIST, () => {
+    return updateIdb<Folder[]>(IDB_KEY.FOLDER_LIST, (stored = []) => change(stored));
+  });
 }
 
 /** 從已存清單刪除資料夾，連同已存清單裡它們底下的子資料夾（含其他分頁建立的） */
@@ -91,6 +94,24 @@ export const useFolderStore = defineStore(
       folderList.value = list;
 
       return list;
+    }
+
+    /**
+     * 其他分頁寫入後重讀資料夾清單；目前瀏覽的資料夾已被刪除時回到根目錄。
+     *
+     * @returns 讀取期間本分頁又寫入而沒有套用時為 `false`
+     */
+    async function reloadFolders() {
+      const isUnchanged = watchStoredWrites();
+      const stored = (await getIdb<Folder[]>(IDB_KEY.FOLDER_LIST)) ?? [];
+
+      if (!isUnchanged()) return false;
+
+      folderList.value = stored;
+
+      if (currentFolderId.value !== null && !getFolderById(currentFolderId.value)) currentFolderId.value = null;
+
+      return true;
     }
 
     /** 建立資料夾 */
@@ -234,6 +255,7 @@ export const useFolderStore = defineStore(
       breadcrumbs,
       getFolderById,
       getFolders,
+      reloadFolders,
       createFolder,
       renameFolder,
       deleteFolder,

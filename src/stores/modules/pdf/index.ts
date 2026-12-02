@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { getIdb, setIdb, updateIdb } from '@/utils/idb';
+import { getIdb, setIdb } from '@/utils/idb';
+import { watchStoredWrites } from '@/utils/tab-sync';
 import { useFolderStore } from '../folder';
-import { deleteStored, filterStored, mapStored, prependStored, removeStored } from './stored-list';
+import { deleteStored, filterStored, mapStored, prependStored, removeStored, updateStored } from './stored-list';
 import type { MenuTab } from '@/types/menu';
 import type { PDF, SignResult } from '@/types/pdf';
 
@@ -36,6 +37,10 @@ function latestOf(item: PDF): PDF {
   const next = replacements.get(item);
 
   return next ? latestOf(next) : item;
+}
+
+function isSameVersion(a: PDF, b: PDF) {
+  return a.updateDate === b.updateDate && a.folderId === b.folderId && a.trashDate === b.trashDate;
 }
 
 function newestPerId(items: Iterable<PDF>): PDF[] {
@@ -140,6 +145,45 @@ export const usePdfStore = defineStore('pdf', () => {
     return unique;
   }
 
+  /**
+   * 其他分頁寫入後重讀一份清單。沒變的文件沿用記憶體裡原本的物件，
+   * 換了版本的記進 `replacements`，握著舊版的地方才找得到新版。
+   * 檔案清單裡資料夾已不存在的文件，在記憶體中歸到根目錄（已存的資料不改）。
+   *
+   * @returns 讀取期間本分頁又寫入、或有還原進行中而沒有套用時為 `false`
+   */
+  async function reloadList(key: string) {
+    const lists = new Map([
+      [IDB_KEY.PDF_LIST, PDFList],
+      [IDB_KEY.ARCHIVE_LIST, archiveList],
+      [IDB_KEY.TRASH_LIST, trashList],
+    ]);
+    const list = lists.get(key);
+
+    if (!list) return true;
+
+    const isUnchanged = watchStoredWrites();
+    const stored = (await getIdb<PDF[]>(key)) ?? [];
+
+    if (!isUnchanged() || restoringIds.size > 0) return false;
+
+    const current = new Map(list.value.map(item => [item.PDFId, toRaw(item)]));
+
+    list.value = newestPerId(stored).map(item => {
+      const next = key === IDB_KEY.PDF_LIST ? sanitizeFolderId(item) : item;
+      const kept = current.get(next.PDFId);
+
+      if (!kept) return next;
+      if (isSameVersion(kept, next)) return kept;
+
+      replacements.set(kept, next);
+
+      return next;
+    });
+
+    return true;
+  }
+
   function addPDF(PDF: PDF) {
     return addPDFs([PDF]);
   }
@@ -186,7 +230,7 @@ export const usePdfStore = defineStore('pdf', () => {
     replacements.set(toRaw(previous), next);
 
     try {
-      await updateIdb<PDF[]>(IDB_KEY.PDF_LIST, (stored = []) => {
+      await updateStored(IDB_KEY.PDF_LIST, stored => {
         const listed = stored.find(({ PDFId }) => PDFId === next.PDFId);
 
         if (!listed || listed.updateDate > basedOn) throw new StaleVersionError();
@@ -494,6 +538,7 @@ export const usePdfStore = defineStore('pdf', () => {
     restoreCurrentPDF,
     setCurrentPDFBackground,
     getPDF,
+    reloadList,
     addPDF,
     updatePDF,
     deletePDF,

@@ -1,4 +1,5 @@
 import { updateIdb } from '@/utils/idb';
+import { trackStoredWrite } from '@/utils/tab-sync';
 import type { PDF } from '@/types/pdf';
 
 /**
@@ -8,6 +9,11 @@ import type { PDF } from '@/types/pdf';
  * 其他分頁期間寫入的文件因此得以保留。已存清單裡同 id 但 `updateDate` 較新的版本
  * 是其他分頁後來存下的，加入與移出都不會動到它。
  */
+
+/** 套用一次差異；`change` 丟出錯誤時不寫入。寫入成功後會通知其他分頁 */
+export function updateStored(key: string, change: (stored: PDF[]) => PDF[]) {
+  return trackStoredWrite(key, () => updateIdb<PDF[]>(key, (stored = []) => change(stored)));
+}
 
 function isNewerThanAny(stored: PDF, items: ReadonlyMap<string, PDF>) {
   const item = items.get(stored.PDFId);
@@ -23,7 +29,7 @@ function byId(items: readonly PDF[]) {
 export function prependStored(key: string, items: readonly PDF[]) {
   const incoming = byId(items);
 
-  return updateIdb<PDF[]>(key, (stored = []) => {
+  return updateStored(key, stored => {
     const newer = new Set(stored.filter(entry => isNewerThanAny(entry, incoming)).map(({ PDFId }) => PDFId));
 
     return [
@@ -37,7 +43,7 @@ export function prependStored(key: string, items: readonly PDF[]) {
 export function removeStored(key: string, items: readonly PDF[]) {
   const moved = byId(items);
 
-  return updateIdb<PDF[]>(key, (stored = []) => {
+  return updateStored(key, stored => {
     return stored.filter(entry => !moved.has(entry.PDFId) || isNewerThanAny(entry, moved));
   });
 }
@@ -48,9 +54,9 @@ export function deleteStored(key: string, ids: ReadonlySet<string>) {
 }
 
 export function filterStored(key: string, keep: (item: PDF) => boolean) {
-  return updateIdb<PDF[]>(key, (stored = []) => stored.filter(item => keep(item)));
+  return updateStored(key, stored => stored.filter(item => keep(item)));
 }
 
 export function mapStored(key: string, change: (item: PDF) => PDF) {
-  return updateIdb<PDF[]>(key, (stored = []) => stored.map(item => change(item)));
+  return updateStored(key, stored => stored.map(item => change(item)));
 }
