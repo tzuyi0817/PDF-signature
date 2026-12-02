@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storeToRefs } from 'pinia';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Popup, showToast, SvgIcon } from '@/components/common';
@@ -14,6 +13,7 @@ interface Props {
 }
 
 interface Emits {
+  moved: [];
   close: [];
 }
 
@@ -22,7 +22,6 @@ const emit = defineEmits<Emits>();
 const { t } = useI18n();
 const moving = ref(false);
 const folderStore = useFolderStore();
-const { folderList } = storeToRefs(folderStore);
 
 /** 在 modal 裡瀏覽的目標資料夾 ID */
 const browsingFolderId = ref<string | null>(null);
@@ -46,7 +45,7 @@ const excludedFolderIds = computed(() => {
 
 /** 目前瀏覽層的子資料夾（排除自己及子資料夾以防止循環） */
 const currentChildren = computed(() => {
-  return folderList.value.filter(
+  return folderStore.folderList.filter(
     folder => folder.parentId === browsingFolderId.value && !excludedFolderIds.value.has(folder.folderId),
   );
 });
@@ -54,7 +53,7 @@ const currentChildren = computed(() => {
 /** 目前瀏覽層的麵包屑路徑 */
 const modalBreadcrumbs = computed(() => {
   const result: Pick<Folder, 'folderId' | 'name'>[] = [];
-  const folderMap = new Map(folderList.value.map(folder => [folder.folderId, folder]));
+  const folderMap = new Map(folderStore.folderList.map(folder => [folder.folderId, folder]));
   let currentId = browsingFolderId.value;
 
   while (currentId !== null) {
@@ -71,6 +70,12 @@ const modalBreadcrumbs = computed(() => {
 
 function navigateTo(folderId: string | null) {
   browsingFolderId.value = folderId;
+}
+
+function close() {
+  if (moving.value) return;
+
+  emit('close');
 }
 
 async function confirmMove() {
@@ -93,7 +98,10 @@ async function confirmMove() {
   try {
     await Promise.all(promises);
     showToast(t('folder.moved'));
+    emit('moved');
     emit('close');
+  } catch {
+    showToast({ message: t('folder.move_failed'), type: 'error' });
   } finally {
     moving.value = false;
   }
@@ -103,7 +111,7 @@ async function confirmMove() {
 <template>
   <popup
     :title="t('folder.move_to')"
-    @close-popup="emit('close')"
+    @close-popup="close"
   >
     <div class="flex flex-1 flex-col gap-4 py-4">
       <!-- 麵包屑導覽 -->
@@ -171,12 +179,14 @@ async function confirmMove() {
       <div class="flex justify-between lg:justify-evenly">
         <button
           class="btn btn-base"
-          @click="emit('close')"
+          :disabled="moving"
+          @click="close"
         >
           {{ t('not_yet') }}
         </button>
         <button
           class="btn btn-primary"
+          :disabled="moving"
           @click="confirmMove"
         >
           {{ t('folder.move_here') }}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Popup, showToast, SvgIcon } from '@/components/common';
 import { useDragMove } from '@/hooks/use-drag-move';
@@ -10,7 +10,8 @@ import type { Folder } from '@/types/folder';
 interface Props {
   folder: Folder;
   isListStatus: boolean;
-  isSelectAll: boolean | 'mixed';
+  isSelected: boolean;
+  isSelecting: boolean;
 }
 
 interface Emits {
@@ -21,9 +22,8 @@ interface Emits {
   startDrag: [folder: Folder, event: DragEvent];
 }
 
-const { folder, isSelectAll } = defineProps<Props>();
+const { folder, isSelected, isSelecting } = defineProps<Props>();
 const emit = defineEmits<Emits>();
-const isSelected = ref(false);
 const isShowMore = ref(false);
 const isShowDeleteConfirm = ref(false);
 const { t } = useI18n();
@@ -45,7 +45,7 @@ function onDragStart(event: DragEvent) {
 }
 
 function openFolder() {
-  if (isSelectAll) {
+  if (isSelecting) {
     toggleSelect();
     return;
   }
@@ -54,18 +54,8 @@ function openFolder() {
 }
 
 function toggleSelect() {
-  isSelected.value = !isSelected.value;
-  emit('selectFolder', folder, isSelected.value);
+  emit('selectFolder', folder, !isSelected);
 }
-
-watch(
-  () => isSelectAll,
-  isSelect => {
-    if (isSelect === 'mixed') return;
-
-    isSelected.value = isSelect;
-  },
-);
 
 function renameFolder() {
   toggleMore(false);
@@ -88,6 +78,7 @@ function closeDeleteConfirm() {
 
 async function confirmDelete() {
   isShowDeleteConfirm.value = false;
+  emit('selectFolder', folder, false);
 
   const folderStore = useFolderStore();
   const { trashFilesByFolderIds } = usePdfStore();

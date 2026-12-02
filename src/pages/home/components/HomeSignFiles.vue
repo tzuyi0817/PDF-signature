@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onActivated, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SignFile } from '@/components/biz';
 import { BatchOperation, Checkbox, showToast, SvgIcon } from '@/components/common';
+import { useBatchSelection } from '@/hooks/use-batch-selection';
 import { useDragMove, type DragMovePayload, type DragMovePreview } from '@/hooks/use-drag-move';
 import { useWarnPopup } from '@/hooks/use-warn-popup';
 import { usePdfStore } from '@/stores';
@@ -29,17 +30,29 @@ const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 const showStatus = ref<FileShowStatus>('list');
 const iShowEncryptPopup = ref(false);
-const isSelectAll = ref<boolean | 'mixed'>(false);
 const currentFile = ref<PDF | null>(null);
 const isShowMoveModal = ref(false);
 const singleMovePdfIds = ref<Set<string>>(new Set());
 const movingFolderIds = ref<Set<string>>(new Set());
-const batch = new Set<string>();
-const folderBatch = new Set<Folder>();
 const { t } = useI18n();
 const { deleteTrash, batchDeleteTrash } = usePdfStore();
 const { isShowWarnPopup, Popup, toggleWarnPopup } = useWarnPopup();
 const { startDragMove } = useDragMove();
+const {
+  batch,
+  folderBatch,
+  visibleBatch,
+  visibleFolderBatch,
+  hasSelection,
+  isSelectAll,
+  selectFile,
+  selectFolder,
+  clearBatch,
+  clearVisible,
+} = useBatchSelection({
+  fileIds: () => filteredFiles.value.map(({ PDFId }) => PDFId),
+  folderIds: () => filteredFolders.value.map(({ folderId }) => folderId),
+});
 
 const isRestoring = computed(() => usePdfStore().hasRestoring);
 
@@ -94,83 +107,26 @@ function closeEncryptPopup() {
 function deleteFile() {
   if (currentFile.value) {
     deleteTrash(currentFile.value.PDFId);
-    selectFile(currentFile.value, false);
+    selectFile(currentFile.value.PDFId, false);
   } else {
-    batchDeleteTrash(usePdfStore().documentsOf(batch, props.type));
-    clearBatch();
+    const documents = usePdfStore().documentsOf(visibleBatch.value, props.type);
+
+    clearVisible();
+    batchDeleteTrash(documents);
   }
 
   closeWarnPopup();
 }
 
-function selectFile(file: PDF, isSelected: boolean) {
-  if (isSelected) {
-    batch.add(file.PDFId);
-  } else {
-    batch.delete(file.PDFId);
-  }
-
-  updateSelectAll();
-}
-
 function onCheckboxChange() {
-  if (!isSelectAll.value) {
-    batch.clear();
-    folderBatch.clear();
-    return;
-  }
+  if (hasSearchResults.value) return;
 
-  if (!hasSearchResults.value) {
-    isSelectAll.value = false;
-    showToast({ message: t('prompt.no_files_to_select'), type: 'warn' });
-    return;
-  }
-
-  for (const { PDFId } of filteredFiles.value) {
-    batch.add(PDFId);
-  }
-
-  for (const folder of filteredFolders.value) {
-    folderBatch.add(folder);
-  }
-
-  updateSelectAll();
-}
-
-function selectFolder(folder: Folder, isSelected: boolean) {
-  if (isSelected) {
-    folderBatch.add(folder);
-  } else {
-    folderBatch.delete(folder);
-  }
-
-  updateSelectAll();
-}
-
-function clearBatch() {
-  batch.clear();
-  folderBatch.clear();
-  updateSelectAll();
-}
-
-async function updateSelectAll() {
-  await nextTick();
-
-  const totalSelected = batch.size + folderBatch.size;
-
-  if (!totalSelected) {
-    isSelectAll.value = false;
-    return;
-  }
-
-  const totalItems = props.list.length + (props.folders?.length ?? 0);
-
-  isSelectAll.value = totalSelected === totalItems ? true : 'mixed';
+  showToast({ message: t('prompt.no_files_to_select'), type: 'warn' });
 }
 
 function openMoveModal() {
-  singleMovePdfIds.value = new Set(batch);
-  movingFolderIds.value = new Set([...folderBatch].map(({ folderId }) => folderId));
+  singleMovePdfIds.value = new Set(visibleBatch.value);
+  movingFolderIds.value = new Set(visibleFolderBatch.value);
   isShowMoveModal.value = true;
 }
 
@@ -184,12 +140,14 @@ function openFolderMoveModal(folder: Folder) {
   singleMovePdfIds.value = new Set();
   movingFolderIds.value = new Set([folder.folderId]);
   isShowMoveModal.value = true;
-  clearBatch();
 }
 
 function closeMoveModal() {
   isShowMoveModal.value = false;
-  clearBatch();
+}
+
+function onMovedByModal() {
+  deselect({ pdfIds: [...singleMovePdfIds.value], folderIds: [...movingFolderIds.value] });
 }
 
 function onFileStartDrag(file: PDF, event: DragEvent) {
@@ -204,33 +162,37 @@ function onFileStartDrag(file: PDF, event: DragEvent) {
 function onFolderStartDrag(folder: Folder, event: DragEvent) {
   startItemDrag(
     event,
-    folderBatch.has(folder),
+    folderBatch.has(folder.folderId),
     { pdfIds: [], folderIds: [folder.folderId] },
     { label: folder.name, icon: 'folder' },
   );
 }
 
-/** 拖曳來源若在批次選取內，改為拖曳整個批次選取；移動成功後清除批次選取，避免選取集合殘留已移動的項目 */
+/** 拖曳來源若在批次選取內，改為拖曳整個可見的批次選取；移動成功後只取消被移動項目的勾選 */
 function startItemDrag(event: DragEvent, isInBatch: boolean, single: DragMovePayload, preview: DragMovePreview) {
-  const total = batch.size + folderBatch.size;
+  const pdfIds = [...visibleBatch.value];
+  const folderIds = [...visibleFolderBatch.value];
+  const total = pdfIds.length + folderIds.length;
 
   if (!isInBatch || total <= 1) {
-    startDragMove(event, single, preview, clearBatch);
+    startDragMove(event, single, preview, () => deselect(single));
     return;
   }
-
-  const pdfIds = [...batch];
-  const folderIds = [...folderBatch].map(({ folderId }) => folderId);
 
   startDragMove(
     event,
     { pdfIds, folderIds },
     { label: t('folder.items_count', { count: total }), icon: folderIds.length > 0 ? 'folder' : 'file_item' },
-    clearBatch,
+    () => deselect({ pdfIds, folderIds }),
   );
 }
 
-onActivated(updateSelectAll);
+function deselect({ pdfIds, folderIds }: DragMovePayload) {
+  for (const id of pdfIds) selectFile(id, false);
+  for (const id of folderIds) selectFolder(id, false);
+}
+
+defineExpose({ hasSelection, clearBatch });
 </script>
 
 <template>
@@ -250,9 +212,10 @@ onActivated(updateSelectAll);
         <batch-operation
           v-if="isSelectAll"
           :type
-          :batch
-          :folder-batch="folderBatch"
-          @clear-batch="clearBatch"
+          :batch="visibleBatch"
+          :folder-batch="visibleFolderBatch"
+          @clear-batch="clearVisible"
+          @deselect-files="pdfIds => deselect({ pdfIds, folderIds: [] })"
           @open-warn-popup="openWarnPopup"
           @batch-move-to-folder="openMoveModal"
         />
@@ -300,11 +263,12 @@ onActivated(updateSelectAll);
         :key="folder.folderId"
         :folder
         :is-list-status
-        :is-select-all
+        :is-selected="folderBatch.has(folder.folderId)"
+        :is-selecting="isSelectAll !== false"
         @navigate="emit('navigateFolder', $event)"
         @open-rename-dialog="emit('openRenameDialog', $event)"
         @open-move-folder="openFolderMoveModal"
-        @select-folder="selectFolder"
+        @select-folder="(target, isSelected) => selectFolder(target.folderId, isSelected)"
         @start-drag="onFolderStartDrag"
       />
 
@@ -316,10 +280,10 @@ onActivated(updateSelectAll);
         :type
         :is-list-status
         :keyword
-        :is-select-all
+        :is-selected="batch.has(pdf.PDFId)"
         @open-warn-popup="openWarnPopup"
         @open-encrypt-popup="openEncryptPopup"
-        @select-file="selectFile"
+        @select-file="(target, isSelected) => selectFile(target.PDFId, isSelected)"
         @open-move-to-folder="openSingleMoveModal"
         @start-drag="onFileStartDrag"
       />
@@ -375,6 +339,7 @@ onActivated(updateSelectAll);
       v-if="isShowMoveModal"
       :pdf-ids="singleMovePdfIds"
       :moving-folder-ids="movingFolderIds"
+      @moved="onMovedByModal"
       @close="closeMoveModal"
     />
   </div>

@@ -3,17 +3,17 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
-import type { Folder } from '@/types/folder';
 import type { MenuTab } from '@/types/menu';
 
 interface Props {
   type: MenuTab;
   batch: Set<string>;
-  folderBatch: Set<Folder>;
+  folderBatch: Set<string>;
 }
 
 interface Emits {
   clearBatch: [];
+  deselectFiles: [pdfIds: string[]];
   openWarnPopup: [];
   batchMoveToFolder: [];
 }
@@ -25,53 +25,61 @@ const emit = defineEmits<Emits>();
 const { t } = useI18n();
 
 const isRestoring = computed(() => type !== 'file' && usePdfStore().hasRestoring);
+const isArchiveDisabled = computed(() => batch.size === 0 && folderBatch.size > 0);
 
 async function batchMoveToArchive() {
+  if (isArchiveDisabled.value) return;
+
   const { batchAddArchive, documentsOf } = usePdfStore();
+  const documents = documentsOf(batch, 'file');
 
   if (folderBatch.size > 0) {
     showToast({ message: t('folder.cannot_archive'), type: 'warn' });
   }
 
-  if (batch.size > 0) {
-    await batchAddArchive(documentsOf(batch, 'file'));
-  }
+  emit(
+    'deselectFiles',
+    [...documents].map(({ PDFId }) => PDFId),
+  );
 
-  emit('clearBatch');
+  if (documents.size > 0) {
+    await batchAddArchive(documents);
+  }
 }
 
 async function batchMoveToTrash() {
   const { batchAddTrash, documentsOf, trashFilesByFolderIds } = usePdfStore();
+  const documents = documentsOf(batch, type);
+  const folderIds = new Set(folderBatch);
   const promises: Promise<unknown>[] = [];
 
-  if (batch.size > 0) {
-    promises.push(batchAddTrash(documentsOf(batch, type), type));
+  emit('clearBatch');
+
+  if (documents.size > 0) {
+    promises.push(batchAddTrash(documents, type));
   }
 
-  if (folderBatch.size > 0) {
+  if (folderIds.size > 0) {
     const { batchDeleteFolders } = useFolderStore();
-    const folderIds = new Set([...folderBatch].map(f => f.folderId));
     const { deletedIds, promise } = batchDeleteFolders(folderIds);
 
     promises.push(trashFilesByFolderIds(deletedIds), promise);
   }
 
   await Promise.all(promises);
-  emit('clearBatch');
 }
 
 async function batchReduction() {
-  if (type === 'archive') {
-    const { batchReductionArchive, documentsOf } = usePdfStore();
-
-    await batchReductionArchive(documentsOf(batch, 'archive'));
-  } else {
-    const { batchReductionTrash, documentsOf } = usePdfStore();
-
-    await batchReductionTrash(documentsOf(batch, 'trash'));
-  }
+  const { batchReductionArchive, batchReductionTrash, documentsOf } = usePdfStore();
+  const documents = documentsOf(batch, type);
 
   emit('clearBatch');
+
+  if (type === 'archive') {
+    await batchReductionArchive(documents);
+  } else {
+    await batchReductionTrash(documents);
+  }
 }
 </script>
 
@@ -87,7 +95,8 @@ async function batchReduction() {
     <svg-icon
       v-if="type === 'file'"
       name="archive"
-      class="h-6 w-6"
+      :class="['h-6 w-6', { 'cursor-not-allowed opacity-50': isArchiveDisabled }]"
+      :disabled="isArchiveDisabled"
       @click="batchMoveToArchive"
     />
     <svg-icon

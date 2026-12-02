@@ -226,13 +226,31 @@ export const usePdfStore = defineStore('pdf', {
 
       return this.updateArchiveIdb();
     },
-    batchAddArchive(PDFList: Set<PDF>) {
-      for (const PDF of newestPerId(PDFList)) {
-        this.PDFList = this.PDFList.filter(({ PDFId }) => PDF.PDFId !== PDFId);
-        this.archiveList = [PDF, ...this.archiveList.filter(({ PDFId }) => PDFId !== PDF.PDFId)];
-      }
+    async batchAddArchive(PDFList: Set<PDF>) {
+      const archived = newestPerId(PDFList);
+      const ids = new Set(archived.map(({ PDFId }) => PDFId));
 
-      return Promise.all([this.updatePDFIdb(), this.updateArchiveIdb()]);
+      this.PDFList = this.PDFList.filter(({ PDFId }) => !ids.has(PDFId));
+      this.archiveList = [...archived.toReversed(), ...this.archiveList.filter(({ PDFId }) => !ids.has(PDFId))];
+
+      try {
+        await this.updateArchiveIdb();
+        await this.updatePDFIdb();
+      } catch (error) {
+        const targets = new Set(archived.map(item => latestOf(item)));
+        const returned = this.archiveList
+          .map(item => toRaw(item))
+          .filter(item => targets.has(item) && this.PDFList.every(({ PDFId }) => PDFId !== item.PDFId));
+
+        this.archiveList = this.archiveList.filter(item => !returned.includes(toRaw(item)));
+        this.PDFList = returned
+          .map(item => this.sanitizeFolderId(item))
+          .toReversed()
+          .concat(this.PDFList);
+        await Promise.allSettled([this.updateArchiveIdb(), this.updatePDFIdb()]);
+
+        throw error;
+      }
     },
     deleteArchive(id: string) {
       this.archiveList = this.archiveList.filter(({ PDFId }) => id !== PDFId);
@@ -362,14 +380,22 @@ export const usePdfStore = defineStore('pdf', {
     /** 將檔案移動到指定資料夾 */
     moveFilesToFolder(pdfIds: Set<string>, folderId: string | null) {
       const targetFolderId = folderId ?? undefined;
+      const previous = new Map<PDF, string | undefined>();
 
       for (const pdf of this.PDFList) {
         if (pdfIds.has(pdf.PDFId)) {
+          previous.set(pdf, pdf.folderId);
           pdf.folderId = targetFolderId;
         }
       }
 
-      return this.updatePDFIdb();
+      return this.updatePDFIdb().catch((error: unknown) => {
+        for (const [pdf, original] of previous) {
+          if (pdf.folderId === targetFolderId) pdf.folderId = original;
+        }
+
+        throw error;
+      });
     },
     /** 刪除資料夾時，將其下所有檔案移入垃圾桶，並清除封存與垃圾桶內指向已刪資料夾的 folderId */
     trashFilesByFolderIds(folderIds: Set<string>) {
