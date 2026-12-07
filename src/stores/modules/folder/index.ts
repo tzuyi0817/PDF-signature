@@ -208,15 +208,17 @@ export const useFolderStore = defineStore(
 
       const moved = new Map([...previous.keys()].map(folder => [folder.folderId, folder.updateDate]));
       const moving = updateStoredFolders(stored => {
-        if (targetParentId !== null && stored.every(f => f.folderId !== targetParentId)) return stored;
+        const targetExists = targetParentId === null || stored.some(f => f.folderId === targetParentId);
+        const formsCycle =
+          targetParentId !== null &&
+          stored.some(f => moved.has(f.folderId) && descendantIdsOf(stored, f.folderId).has(targetParentId));
+
+        if (!targetExists || formsCycle) throw new Error('The folder move no longer applies to the stored folders');
 
         return stored.map(f => {
           const updateDate = moved.get(f.folderId);
 
-          if (updateDate === undefined) return f;
-          if (targetParentId !== null && descendantIdsOf(stored, f.folderId).has(targetParentId)) return f;
-
-          return { ...f, parentId: targetParentId, updateDate };
+          return updateDate === undefined ? f : { ...f, parentId: targetParentId, updateDate };
         });
       });
 

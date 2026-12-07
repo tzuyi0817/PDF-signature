@@ -160,5 +160,6 @@ test.describe('home in two tabs', () => {
 
     await expect(modal).toBeHidden();
     await expect(fileItem).toBeHidden();
+    await expect(page.getByText(/moved successfully/i)).toBeVisible();
   });
 });

@@ -80,30 +80,27 @@ function close() {
 async function confirmMove() {
   moving.value = true;
 
-  const promises: Promise<void>[] = [];
-
-  if (props.movingFolderIds.size > 0) {
-    const targetId = browsingFolderId.value;
-    const isInsideMovingFolder = targetId !== null && excludedFolderIds.value.has(targetId);
-    const result = isInsideMovingFolder ? undefined : folderStore.batchMoveFolders(props.movingFolderIds, targetId);
-
-    if (isInsideMovingFolder || (!result && props.pdfIds.size === 0)) {
-      showToast({ message: t('folder.move_failed'), type: 'error' });
-      moving.value = false;
-      return;
-    }
-
-    if (result) promises.push(result);
-  }
-
-  if (props.pdfIds.size > 0) {
-    const { moveFilesToFolder } = usePdfStore();
-
-    promises.push(moveFilesToFolder(props.pdfIds, browsingFolderId.value));
-  }
+  const targetId = browsingFolderId.value;
 
   try {
-    await Promise.all(promises);
+    if (props.movingFolderIds.size > 0) {
+      const isInsideMovingFolder = targetId !== null && excludedFolderIds.value.has(targetId);
+      const result = isInsideMovingFolder ? undefined : folderStore.batchMoveFolders(props.movingFolderIds, targetId);
+
+      if (isInsideMovingFolder || (!result && props.pdfIds.size === 0)) {
+        showToast({ message: t('folder.move_failed'), type: 'error' });
+        return;
+      }
+
+      await result;
+    }
+
+    if (props.pdfIds.size > 0) {
+      const { moveFilesToFolder } = usePdfStore();
+
+      await moveFilesToFolder(props.pdfIds, targetId);
+    }
+
     showToast(t('folder.moved'));
     emit('moved');
     emit('close');
