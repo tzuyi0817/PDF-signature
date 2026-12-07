@@ -123,11 +123,20 @@ export const usePdfStore = defineStore('pdf', () => {
   /**
    * 存回一份從清單開啟的文件。清單那份（以 IndexedDB 裡的為準，可能被其他分頁改過）
    * 仍是開啟時的版本（`updateDate` 不晚於 `basedOn`）才原地更新，否則以新的 id 另存，兩份都保留。
+   * 文件在簽署期間被封存或丟進垃圾桶時，同樣的條件下以原本的 id 搬回檔案清單。
    */
   async function updatePDF(PDF: PDF, basedOn: number | undefined) {
     const previous = PDFList.value.find(item => item.PDFId === PDF.PDFId);
 
-    if (!previous || basedOn === undefined || previous.updateDate > basedOn) return addPDFAsCopy(PDF);
+    if (!previous) {
+      const source = parkedSourceOf(PDF.PDFId, basedOn);
+
+      return source
+        ? restoreDocuments(new Set([{ ...PDF, folderId: source.folderId }]), source.type)
+        : addPDFAsCopy(PDF);
+    }
+
+    if (basedOn === undefined || previous.updateDate > basedOn) return addPDFAsCopy(PDF);
 
     const next = { ...PDF, folderId: previous.folderId };
 
@@ -158,6 +167,24 @@ export const usePdfStore = defineStore('pdf', () => {
       if (error instanceof StaleVersionError) return addPDFAsCopy(PDF);
 
       throw error;
+    }
+  }
+
+  /** 停放在封存或垃圾桶、仍是開啟時那一版、且沒有還原進行中的文件所在的清單與資料夾 */
+  function parkedSourceOf(id: string, basedOn: number | undefined) {
+    if (basedOn === undefined || restoringIds.has(id)) return;
+
+    const sources = [
+      { type: 'archive', list: archiveList.value },
+      { type: 'trash', list: trashList.value },
+    ] as const;
+
+    for (const { type, list } of sources) {
+      const parked = list.find(({ PDFId }) => PDFId === id);
+
+      if (parked) {
+        return parked.updateDate > basedOn ? undefined : { type, folderId: parked.folderId };
+      }
     }
   }
 
