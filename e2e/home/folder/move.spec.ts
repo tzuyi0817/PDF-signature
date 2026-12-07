@@ -119,6 +119,34 @@ test.describe('folder file move', () => {
     await expect(fileItem).toHaveClass(/active/);
   });
 
+  test('should keep the selected files in place when the folder move fails', async ({ page }) => {
+    await createMockFiles(page);
+    await createMockFolders(page, ['Failed Child', 'Failed Target']);
+    await waitForFiles(page);
+
+    const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+    const childFolder = page.locator('.folder-row:has-text("Failed Child")');
+    const modal = page.locator('.sign-popup');
+
+    await fileItem.click();
+    await childFolder.click();
+    await expect(childFolder).toHaveClass(/active/);
+
+    await page
+      .locator('div.flex.gap-3:has([title="#icon-ic_folder_move"])')
+      .getByTitle(/#icon-ic_folder_move/i)
+      .click();
+    await modal.getByText('Failed Target').click();
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+    await holdNextListWrite(page, IDB_KEY.FOLDER_LIST);
+    await modal.getByRole('button', { name: /move here/i }).click();
+
+    await expect(page.getByText(/move failed/i)).toBeVisible();
+    await expect(modal.getByRole('button', { name: /move here/i })).toBeEnabled();
+    await expect(fileItem).toBeVisible();
+    await expect(childFolder).toBeVisible();
+  });
+
   test('should batch move the folders selected this time', async ({ page }) => {
     await createMockFiles(page);
     await createMockFolders(page, ['First Folder', 'Second Folder', 'Target Folder']);
