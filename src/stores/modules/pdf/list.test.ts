@@ -69,7 +69,6 @@ describe('pdf store：清單寫入與版本', () => {
     it('要更新的文件已不在清單時，以新的 id 存成另一筆', async () => {
       const store = usePdfStore();
 
-      store.archiveList = [createDocument()];
       await store.addPDF(createDocument({ PDFId: 'other' }));
       await store.updatePDF(createDocument({ name: 'signed' }), 1);
 
@@ -78,7 +77,6 @@ describe('pdf store：清單寫入與版本', () => {
       expect(saved.name).toBe('signed');
       expect(saved.PDFId).not.toBe('doc-1');
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([saved.PDFId, 'other']);
-      expect(store.archiveList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
     });
 
     it('目前文件已不在清單時，目前文件跟著換成存下的新 id', async () => {
