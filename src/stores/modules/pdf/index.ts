@@ -9,10 +9,10 @@ import {
   deleteStored,
   filterStored,
   mapStored,
+  moveStored,
   prependStored,
   removeStored,
   syncStored,
-  updateStored,
 } from './stored-list';
 import {
   isRestoring,
@@ -25,6 +25,8 @@ import {
 } from './versions';
 import type { MenuTab } from '@/types/menu';
 import type { PDF } from '@/types/pdf';
+
+const PARKED_KEYS = [IDB_KEY.ARCHIVE_LIST, IDB_KEY.TRASH_LIST];
 
 export const usePdfStore = defineStore('pdf', () => {
   const {
@@ -131,9 +133,15 @@ export const usePdfStore = defineStore('pdf', () => {
     if (!previous) {
       const source = parkedSourceOf(PDF.PDFId, basedOn);
 
-      return source
-        ? restoreDocuments(new Set([{ ...PDF, folderId: source.folderId }]), source.type)
-        : addPDFAsCopy(PDF);
+      if (!source || basedOn === undefined) return addPDFAsCopy(PDF);
+
+      try {
+        return await restoreSigned({ ...PDF, folderId: source.folderId }, source.type, basedOn);
+      } catch (error) {
+        if (error instanceof StaleVersionError) return addPDFAsCopy(PDF);
+
+        throw error;
+      }
     }
 
     if (basedOn === undefined || previous.updateDate > basedOn) return addPDFAsCopy(PDF);
@@ -144,13 +152,7 @@ export const usePdfStore = defineStore('pdf', () => {
     replacements.set(toRaw(previous), next);
 
     try {
-      await updateStored(IDB_KEY.PDF_LIST, stored => {
-        const listed = stored.find(({ PDFId }) => PDFId === next.PDFId);
-
-        if (!listed || listed.updateDate > basedOn) throw new StaleVersionError();
-
-        return stored.map(item => (item === listed ? { ...next, folderId: listed.folderId } : item));
-      });
+      await moveStored(PARKED_KEYS, IDB_KEY.PDF_LIST, next, basedOn);
     } catch (error) {
       const current = PDFList.value.find(item => toRaw(item) === next);
 
@@ -186,6 +188,29 @@ export const usePdfStore = defineStore('pdf', () => {
         return parked.updateDate > basedOn ? undefined : { type, folderId: parked.folderId };
       }
     }
+  }
+
+  /** 以原本的 id 把簽好的文件搬回檔案清單；移出停放的清單與加入檔案清單一起寫入 */
+  async function restoreSigned(PDF: PDF, source: 'archive' | 'trash', basedOn: number) {
+    const list = source === 'archive' ? archiveList : trashList;
+    const parked = list.value.filter(({ PDFId }) => PDFId === PDF.PDFId).map(item => toRaw(item));
+    const signed = sanitizeFolderId({ ...PDF });
+
+    restoringIds.add(signed.PDFId);
+    PDFList.value = [signed, ...PDFList.value];
+
+    try {
+      await moveStored(PARKED_KEYS, IDB_KEY.PDF_LIST, signed, basedOn);
+    } catch (error) {
+      PDFList.value = PDFList.value.filter(item => toRaw(item) !== signed);
+      throw error;
+    } finally {
+      restoringIds.delete(signed.PDFId);
+    }
+
+    const targets = new Set(parked.map(item => latestOf(item)));
+
+    list.value = list.value.filter(item => !targets.has(toRaw(item)));
   }
 
   function deletePDF(id: string) {
@@ -327,12 +352,18 @@ export const usePdfStore = defineStore('pdf', () => {
   async function restoreDocuments(documents: Set<PDF>, source: 'archive' | 'trash') {
     const list = source === 'archive' ? archiveList : trashList;
     const key = source === 'archive' ? IDB_KEY.ARCHIVE_LIST : IDB_KEY.TRASH_LIST;
-    const requested = [...documents].filter(({ PDFId }) => !restoringIds.has(PDFId));
+    const requested = [...documents].map(item => latestOf(toRaw(item))).filter(({ PDFId }) => !restoringIds.has(PDFId));
     const ids = new Set(requested.map(({ PDFId }) => PDFId));
 
     if (ids.size === 0) return;
 
-    const missing = requested.filter(({ PDFId }) => PDFList.value.every(item => item.PDFId !== PDFId));
+    const missing = requested.flatMap(item => {
+      const listed = PDFList.value.find(({ PDFId }) => PDFId === item.PDFId);
+
+      if (!listed) return [item];
+
+      return listed.updateDate === item.updateDate ? [] : [{ ...item, PDFId: crypto.randomUUID() }];
+    });
     const restoring = new Set(list.value.filter(({ PDFId }) => ids.has(PDFId)).map(item => toRaw(item)));
 
     for (const id of ids) restoringIds.add(id);
