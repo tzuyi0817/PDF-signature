@@ -104,7 +104,7 @@ describe('pdf store：另一個分頁同時寫入（清單之間的搬移）', (
       expect(storedIds(key)).toEqual(['other-tab']);
     });
 
-    it('檔案清單已有另一個分頁存下的較新版本時不覆蓋它', async () => {
+    it('檔案清單已有另一個分頁存下的另一版時不覆蓋它，還原的那份以新的 id 保留', async () => {
       const store = usePdfStore();
 
       await store.addPDF(createDocument());
@@ -112,7 +112,14 @@ describe('pdf store：另一個分頁同時寫入（清單之間的搬移）', (
       writeFromOtherTab(IDB_KEY.PDF_LIST, () => [createDocument({ name: 'signed-in-other-tab', updateDate: 5 })]);
       await restore(store);
 
-      expect(names(IDB_KEY.PDF_LIST)).toEqual([{ PDFId: 'doc-1', name: 'signed-in-other-tab' }]);
+      const [restored] = names(IDB_KEY.PDF_LIST);
+
+      expect(names(IDB_KEY.PDF_LIST)).toEqual([
+        { PDFId: restored.PDFId, name: 'contract' },
+        { PDFId: 'doc-1', name: 'signed-in-other-tab' },
+      ]);
+      expect(restored.PDFId).not.toBe('doc-1');
+      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual([restored.PDFId]);
       expect(storedIds(key)).toEqual([]);
     });
   });

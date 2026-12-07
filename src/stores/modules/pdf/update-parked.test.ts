@@ -162,6 +162,23 @@ describe('pdf store：存回簽署期間被封存或丟進垃圾桶的文件', (
     expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
   });
 
+  it.each(SOURCES)('文件同時在檔案清單與%s時原地更新，停放的那份也從畫面移除', async (_, key, listName) => {
+    const store = usePdfStore();
+    const listed = createDocument();
+    const parked = createDocument();
+
+    store.PDFList = [listed];
+    idb.set(IDB_KEY.PDF_LIST, [listed]);
+    store[listName] = [parked];
+    idb.set(key, [parked]);
+
+    await store.updatePDF(createDocument({ name: 'signed', updateDate: 5 }), 1);
+
+    expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
+    expect(store[listName]).toHaveLength(0);
+    expect(storedIds(key)).toEqual([]);
+  });
+
   describe('其他分頁動過這份文件、本分頁還沒重讀', () => {
     it.each(SOURCES)('從檔案清單開啟的文件被移到%s時，以同一個 id 搬回檔案清單', async (_, key) => {
       const store = usePdfStore();
@@ -269,10 +286,14 @@ describe('pdf store：存回簽署期間被封存或丟進垃圾桶的文件', (
       held.release?.();
       await Promise.all([saving, moving]);
 
+      const [moved] = storedList(key);
+
       expect(store.PDFList).toHaveLength(0);
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
-      expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
-      expect(storedIds(key)).toEqual(['doc-1']);
+      expect(storedList(key).map(({ name }) => name)).toEqual(['signed']);
+      expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
+        { PDFId: moved.PDFId, name: 'signed' },
+      ]);
     });
 
     it('還原封存那份不會生效，之後寫入失敗時文件仍留在封存', async () => {
