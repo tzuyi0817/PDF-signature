@@ -1,5 +1,6 @@
-import { updateIdb } from '@/utils/idb';
+import { updateIdb, updateManyIdb } from '@/utils/idb';
 import { trackStoredWrite } from '@/utils/tab-sync';
+import { StaleVersionError } from './versions';
 import type { PDF } from '@/types/pdf';
 
 /**
@@ -37,6 +38,35 @@ export function prependStored(key: string, items: readonly PDF[]) {
       ...stored.filter(({ PDFId }) => !incoming.has(PDFId) || newer.has(PDFId)),
     ];
   });
+}
+
+/**
+ * 把存回的文件放進 `toKey` 的清單，並從 `fromKeys` 的清單移出同 id 那份，所有清單在同一個交易內寫入。
+ * `toKey` 已有同 id 時原位取代，否則排到最前面；資料夾沿用已存那份的。
+ * 同 id 那份已不在任何清單、或有比 `basedOn` 新的版本（其他分頁存過）時丟出 `StaleVersionError`，都不寫入
+ */
+export function moveStored(fromKeys: readonly string[], toKey: string, item: PDF, basedOn: number) {
+  const keys = [...fromKeys, toKey];
+  const isSame = ({ PDFId }: PDF) => PDFId === item.PDFId;
+  const write = () =>
+    updateManyIdb<PDF[]>(keys, stored => {
+      const lists = stored.map(list => list ?? []);
+      const found = lists.flatMap(list => list.filter(isSame));
+      const to = lists.at(-1) ?? [];
+      const listed = to.find(isSame);
+      const [kept] = listed ? [listed] : found;
+
+      if (!kept || found.some(({ updateDate }) => updateDate > basedOn)) throw new StaleVersionError();
+
+      const moved = { ...item, folderId: kept.folderId };
+      const from = lists
+        .slice(0, -1)
+        .map(list => (list.some(isSame) ? list.filter(entry => !isSame(entry)) : undefined));
+
+      return [...from, listed ? to.map(entry => (entry === listed ? moved : entry)) : [moved, ...to]];
+    });
+
+  return keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
 }
 
 /** 把搬到別份清單的文件從已存清單移出 */
