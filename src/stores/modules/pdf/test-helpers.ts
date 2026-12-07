@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { isArray, isObject, isString } from '@/utils/check-type';
 import type { PDF, StoredOverlay } from '@/types/pdf';
 
 export const idb = new Map<unknown, unknown>();
@@ -8,11 +9,42 @@ export const setIdbValue = vi.fn((key: unknown, value: unknown) => Promise.resol
 export const idbKeyvalMock = {
   get: (key: unknown) => Promise.resolve(idb.get(key)),
   set: setIdbValue,
+  update: (key: unknown, updater: (stored: unknown) => unknown) => {
+    try {
+      return setIdbValue(key, updater(idb.get(key)));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
   del: (key: unknown) => Promise.resolve(void idb.delete(key)),
 };
 
+export function readStoredList<T>(key: unknown, isItem: (value: unknown) => value is T) {
+  const value = idb.get(key);
+
+  if (value === undefined) return;
+
+  if (!isArray(value) || !value.every(isItem)) {
+    throw new TypeError(`${String(key)} holds an unexpected value`);
+  }
+
+  return value;
+}
+
+function isPDF(value: unknown): value is PDF {
+  return isObject(value) && isString(value.PDFId);
+}
+
 export function storedIds(key: string) {
-  return (idb.get(key) as PDF[] | undefined)?.map(({ PDFId }) => PDFId);
+  return readStoredList(key, isPDF)?.map(({ PDFId }) => PDFId);
+}
+
+export function storedList(key: string) {
+  return readStoredList(key, isPDF) ?? [];
+}
+
+export function writeFromOtherTab(key: string, change: (list: PDF[]) => PDF[]) {
+  idb.set(key, change(storedList(key)));
 }
 
 export function setupPdfStoreTest() {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Popup, showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
@@ -20,9 +20,8 @@ interface Emits {
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 const { t } = useI18n();
-const moving = ref(false);
 const folderStore = useFolderStore();
-
+const moving = ref(false);
 /** 在 modal 裡瀏覽的目標資料夾 ID */
 const browsingFolderId = ref<string | null>(null);
 
@@ -81,22 +80,27 @@ function close() {
 async function confirmMove() {
   moving.value = true;
 
-  const promises: Promise<void>[] = [];
-
-  if (props.pdfIds.size > 0) {
-    const { moveFilesToFolder } = usePdfStore();
-
-    promises.push(moveFilesToFolder(props.pdfIds, browsingFolderId.value));
-  }
-
-  if (props.movingFolderIds.size > 0) {
-    const result = folderStore.batchMoveFolders(props.movingFolderIds, browsingFolderId.value);
-
-    if (result) promises.push(result);
-  }
+  const targetId = browsingFolderId.value;
 
   try {
-    await Promise.all(promises);
+    if (props.movingFolderIds.size > 0) {
+      const isInsideMovingFolder = targetId !== null && excludedFolderIds.value.has(targetId);
+      const result = isInsideMovingFolder ? undefined : folderStore.batchMoveFolders(props.movingFolderIds, targetId);
+
+      if (isInsideMovingFolder || (!result && props.pdfIds.size === 0)) {
+        showToast({ message: t('folder.move_failed'), type: 'error' });
+        return;
+      }
+
+      await result;
+    }
+
+    if (props.pdfIds.size > 0) {
+      const { moveFilesToFolder } = usePdfStore();
+
+      await moveFilesToFolder(props.pdfIds, targetId);
+    }
+
     showToast(t('folder.moved'));
     emit('moved');
     emit('close');
@@ -106,6 +110,15 @@ async function confirmMove() {
     moving.value = false;
   }
 }
+
+watch(
+  () => folderStore.folderList,
+  () => {
+    if (browsingFolderId.value !== null && !folderStore.getFolderById(browsingFolderId.value)) {
+      browsingFolderId.value = null;
+    }
+  },
+);
 </script>
 
 <template>

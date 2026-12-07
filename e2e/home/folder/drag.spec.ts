@@ -164,6 +164,27 @@ test.describe('folder drag and drop', () => {
     await expect(fileItem).toHaveClass(/active/);
   });
 
+  test('should keep the dragged files in place when the folder move fails', async ({ page }) => {
+    await createMockFiles(page);
+    await createMockFolders(page, ['Failed Child', 'Failed Target']);
+    await waitForFiles(page);
+
+    const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+    const childFolder = page.locator('.folder-row:has-text("Failed Child")');
+
+    await fileItem.click();
+    await childFolder.click();
+    await expect(childFolder).toHaveClass(/active/);
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+    await holdNextListWrite(page, IDB_KEY.FOLDER_LIST);
+    await dragItemTo(page, fileItem, page.locator('.folder-row:has-text("Failed Target")'));
+
+    await expect(page.getByText(/move failed/i)).toBeVisible();
+    await expect(fileItem).toBeVisible();
+    await expect(childFolder).toBeVisible();
+  });
+
   test('should keep a selection hidden by the search after dragging the visible one', async ({ page }) => {
     await createMockFiles(page);
     await createMockFolder(page, '2020 Target');

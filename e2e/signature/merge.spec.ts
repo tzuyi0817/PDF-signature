@@ -15,9 +15,8 @@ import {
   STORED_BLOB,
 } from '../mocks/file';
 import { pushRoute } from '../mocks/router';
+import { addLiteralSignature, seedLiteral, useLiteral } from '../mocks/signature';
 import { holdNextListWrite } from '../mocks/write';
-
-const LITERAL = 'E2E signature';
 
 function failNthWrite(page: Page, nth: number) {
   return page.evaluate(target => {
@@ -68,39 +67,15 @@ function watchCompleteNavigation(page: Page) {
   });
 }
 
-async function addLiteralSignature(page: Page) {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await popup(page, /signature file/i)
-    .getByRole('button', { name: /cancel/i })
-    .click();
-  await useLiteral(page);
-}
-
 async function closeSignaturePopupByMask(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.mask.opacity-100').click({ position: { x: 10, y: 10 } });
 }
 
-async function useLiteral(page: Page) {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('.signature-toolbar li', { hasText: /^text$/i }).click();
-
-  const literalPopup = popup(page, /text library/i);
-
-  await literalPopup.getByText(LITERAL).click();
-  await literalPopup.getByRole('button', { name: /^use$/i }).click();
-}
-
-function popup(page: Page, title: RegExp) {
-  return page.locator('.signature-popup', { has: page.getByRole('heading', { name: title }) });
-}
-
 test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
   test.beforeEach(async ({ page }) => {
     test.slow();
-    await page.addInitScript(text => {
-      localStorage.setItem('pdf_signature_literal', JSON.stringify({ literalList: [text] }));
-    }, LITERAL);
+    await seedLiteral(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await createMockSignedFile(page);
     await page
@@ -296,9 +271,7 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
 test.describe('signature merge of a new upload', { tag: [STORED_BLOB] }, () => {
   test.beforeEach(async ({ page }) => {
     test.slow();
-    await page.addInitScript(text => {
-      localStorage.setItem('pdf_signature_literal', JSON.stringify({ literalList: [text] }));
-    }, LITERAL);
+    await seedLiteral(page);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await setMockCurrentPDF(page, 'signed');
     await pushRoute(page, '/signature');

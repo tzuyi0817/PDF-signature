@@ -222,22 +222,19 @@ export function useDragMove() {
 
     if (!payload || !isValidDrop) return;
 
-    const promises: Promise<unknown>[] = [];
+    const folderMove =
+      payload.folderIds.length > 0
+        ? useFolderStore().batchMoveFolders(new Set(payload.folderIds), targetFolderId)
+        : undefined;
 
-    if (payload.pdfIds.length > 0) {
-      promises.push(usePdfStore().moveFilesToFolder(new Set(payload.pdfIds), targetFolderId));
-    }
-
-    if (payload.folderIds.length > 0) {
-      const result = useFolderStore().batchMoveFolders(new Set(payload.folderIds), targetFolderId);
-
-      if (result) promises.push(result);
-    }
-
-    if (promises.length === 0) return;
+    if (!folderMove && payload.pdfIds.length === 0) return;
 
     try {
-      await Promise.all(promises);
+      await folderMove;
+
+      if (payload.pdfIds.length > 0) {
+        await usePdfStore().moveFilesToFolder(new Set(payload.pdfIds), targetFolderId);
+      }
     } catch {
       showToast({ message: t('folder.move_failed'), type: 'error' });
       return;
