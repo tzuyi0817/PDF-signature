@@ -69,6 +69,7 @@
     "file_delete_success": "檔案刪除成功",
     "file_download_failed": "檔案下載失敗",
     "file_format_not_match": "檔案格式不符",
+    "file_moved_elsewhere": "此檔案已在其他分頁移動，請到首頁的已封存的文件或垃圾桶確認",
     "file_size_exceed": "檔案大小超過20MB",
     "file_upload_failed": "檔案上傳失敗",
     "file_upload_success": "檔案上傳成功",

@@ -69,6 +69,7 @@
     "file_delete_success": "Archivo eliminado exitosamente",
     "file_download_failed": "Fallo al descargar archivo",
     "file_format_not_match": "El formato del archivo no coincide",
+    "file_moved_elsewhere": "Este archivo se movió en otra pestaña. Revisa Archivos archivados o la Papelera en la página de inicio",
     "file_size_exceed": "El tamaño del archivo supera los 20MB",
     "file_upload_failed": "Fallo al cargar archivo",
     "file_upload_success": "Archivo cargado exitosamente",

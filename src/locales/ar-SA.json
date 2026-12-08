@@ -69,6 +69,7 @@
     "file_delete_success": "تم حذف الملف بنجاح",
     "file_download_failed": "فشل تنزيل الملف",
     "file_format_not_match": "تنسيق الملف غير متطابق",
+    "file_moved_elsewhere": "تم نقل هذا الملف في علامة تبويب أخرى. تحقق من الملفات المؤرشفة أو سلة المهملات في الصفحة الرئيسية",
     "file_size_exceed": "حجم الملف يتجاوز 20 ميجا بايت",
     "file_upload_failed": "فشل تحميل الملف",
     "file_upload_success": "تم تحميل الملف بنجاح",

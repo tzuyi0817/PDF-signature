@@ -30,7 +30,7 @@ describe('pdf store：另一個分頁同時寫入（清單之間的搬移）', (
       await store.addPDF(createDocument());
       writeFromOtherTab(IDB_KEY.PDF_LIST, list => [other({ PDFId: 'other-file' }), ...list]);
       writeFromOtherTab(key, () => [other()]);
-      await move(store, store.PDFList[0]);
+      await expect(move(store, store.PDFList[0])).resolves.toBe(true);
 
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['other-file']);
       expect(storedIds(key)).toEqual(['doc-1', 'other-tab']);
@@ -55,7 +55,7 @@ describe('pdf store：另一個分頁同時寫入（清單之間的搬移）', (
       await store.addPDF(createDocument());
       writeFromOtherTab(IDB_KEY.PDF_LIST, () => []);
       writeFromOtherTab(elsewhere, () => [createDocument()]);
-      await move(store, store.PDFList[0]);
+      await expect(move(store, store.PDFList[0])).resolves.toBe(false);
 
       expect(storedIds(key)).toEqual([]);
       expect(storedIds(elsewhere)).toEqual(['doc-1']);

@@ -20,6 +20,7 @@ const { t } = useI18n();
 const { isShowWarnPopup, Popup, goPage, toggleWarnPopup } = useWarnPopup();
 const SignEncryption = defineAsyncComponent(() => import('@/components/biz/sign-encryption/src/index.vue'));
 let archived: PDF | undefined;
+let isUnmounted = false;
 
 const warnContent = computed(() => {
   const contentMap = {
@@ -45,16 +46,19 @@ async function warnConfirm() {
 
   isSubmitting.value = true;
 
-  try {
-    await (isArchive ? addArchive(file) : addTrash(file));
-  } finally {
+  const isMoved = await (isArchive ? addArchive(file) : addTrash(file)).finally(() => {
     isSubmitting.value = false;
     toggleWarnPopup(false);
+  });
+
+  if (!isMoved) {
+    showToast({ message: t('prompt.file_moved_elsewhere'), type: 'error' });
+    return;
   }
 
   showToast(t(isArchive ? 'prompt.file_archived_success' : 'prompt.file_delete_success'));
 
-  if (isArchive) return;
+  if (isArchive || isUnmounted) return;
 
   goPage('home');
 }
@@ -65,6 +69,7 @@ function toggleEncryptPopup(isShow: boolean) {
 
 onBeforeMount(() => useConfigStore().updateFilePassword(''));
 onBeforeUnmount(() => {
+  isUnmounted = true;
   usePdfStore().clearCurrentPDF();
 });
 </script>

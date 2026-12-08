@@ -69,6 +69,7 @@
     "file_delete_success": "Plik został pomyślnie usunięty",
     "file_download_failed": "Pobieranie pliku nie powiodło się",
     "file_format_not_match": "Format pliku nie pasuje",
+    "file_moved_elsewhere": "Ten plik został przeniesiony w innej karcie. Sprawdź Archiwalne pliki lub Kosz na stronie głównej",
     "file_size_exceed": "Rozmiar pliku przekracza 20 MB",
     "file_upload_failed": "Przesyłanie pliku nie powiodło się",
     "file_upload_success": "Plik został pomyślnie przesłany",

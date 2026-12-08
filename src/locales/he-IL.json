@@ -69,6 +69,7 @@
     "file_delete_success": "הקובץ נמחק בהצלחה",
     "file_download_failed": "הורדת הקובץ נכשלה",
     "file_format_not_match": "פורמט הקובץ אינו תואם",
+    "file_moved_elsewhere": "הקובץ הועבר בכרטיסייה אחרת. בדקו את הקבצים בארכיון או את סל המיחזור בדף הבית",
     "file_size_exceed": "גודל הקובץ עולה על 20 מגה-בייט",
     "file_upload_failed": "העלאת הקובץ נכשלה",
     "file_upload_success": "הקובץ הועלה בהצלחה",

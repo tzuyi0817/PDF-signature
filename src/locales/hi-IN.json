@@ -69,6 +69,7 @@
     "file_delete_success": "फ़ाइल सफलतापूर्वक हटाई गई",
     "file_download_failed": "फ़ाइल डाउनलोड विफल",
     "file_format_not_match": "फ़ाइल प्रारूप मेल नहीं खाता",
+    "file_moved_elsewhere": "यह फ़ाइल किसी दूसरे टैब में ले जाई गई है। मुख पृष्ठ पर आर्काइव की गई फाइलें या कचरा डिब्बा देखें",
     "file_size_exceed": "फ़ाइल का आकार 20MB से अधिक है",
     "file_upload_failed": "फ़ाइल अपलोड विफल",
     "file_upload_success": "फ़ाइल सफलतापूर्वक अपलोड",

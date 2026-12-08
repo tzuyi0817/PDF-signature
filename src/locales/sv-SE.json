@@ -69,6 +69,7 @@
     "file_delete_success": "Filen har raderats",
     "file_download_failed": "Filnedladdning misslyckades",
     "file_format_not_match": "Filformatet matchar inte",
+    "file_moved_elsewhere": "Den här filen flyttades i en annan flik. Kontrollera Arkiverade filer eller Papperskorg på startsidan",
     "file_size_exceed": "Filstorleken överstiger 20 MB",
     "file_upload_failed": "Filuppladdning misslyckades",
     "file_upload_success": "Filuppladdning lyckades",

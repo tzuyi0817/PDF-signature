@@ -4,6 +4,7 @@ import {
   archiveMockFile,
   createMockSignedFile,
   MOCK_SIGNED_FILE,
+  moveStoredDocument,
   readStoredIds,
   readStoredList,
   setMockCurrentPDF,
@@ -41,6 +42,42 @@ test.describe('complete page archive and trash after re-editing', { tag: [STORED
 
     await expect.poll(() => readStoredIds(page, IDB_KEY.TRASH_LIST)).toHaveLength(1);
     expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([MOCK_SIGNED_FILE.PDFId]);
+  });
+
+  test('archive shows an error instead of success when another tab already trashed the document', async ({ page }) => {
+    await createMockSignedFile(page);
+    await moveStoredDocument(page, MOCK_SIGNED_FILE.PDFId, IDB_KEY.PDF_LIST, IDB_KEY.TRASH_LIST);
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (/archived successfully/i.test(document.body.textContent ?? '')) {
+          sessionStorage.setItem('success-shown', 'true');
+        }
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await page.getByTitle('#icon-ic_archive', { exact: true }).click();
+    await page.getByRole('button', { name: /confirm/i }).click();
+
+    await expect(page.getByText(/moved in another tab/i)).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('success-shown'))).toBeNull();
+    expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([]);
+  });
+
+  test('trash does not pull the user back home after leaving the page during the write', async ({ page }) => {
+    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await page.getByTitle('#icon-ic_trash', { exact: true }).click();
+    await page.getByRole('button', { name: /confirm/i }).click();
+    await held;
+
+    await page.getByRole('button', { name: /return to home page/i }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('img', { name: /create file/i }).click();
+    await page.waitForURL(/\/upload$/);
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+
+    await expect(page.getByText(/deleted successfully/i)).toBeVisible();
+    await expect(page).toHaveURL(/\/upload$/);
   });
 
   for (const icon of ['archive', 'trash'] as const) {
