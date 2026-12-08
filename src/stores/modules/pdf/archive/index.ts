@@ -1,7 +1,8 @@
 import { toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { keepingOtherVersion, loadList, sanitizeFolderId, type PdfLists } from '../utils/lists';
-import { prependStored, removeStored, syncStored } from '../utils/stored-list';
+import { dropStoredSources, moveInto, undoMoves } from '../utils/moves';
+import { transferStored } from '../utils/stored-list';
 import { latestOf, newestPerId } from '../utils/versions';
 import type { PDF } from '@/types/pdf';
 
@@ -11,58 +12,42 @@ export function useArchive({ PDFList, archiveList }: PdfLists) {
   }
 
   function addArchive(PDF: PDF) {
-    const latest = latestOf(toRaw(PDF));
-    const archived = keepingOtherVersion(latest, archiveList.value);
-
-    PDFList.value = PDFList.value.filter(({ PDFId }) => PDFId !== latest.PDFId);
-    archiveList.value = [archived, ...archiveList.value.filter(({ PDFId }) => PDFId !== archived.PDFId)];
-    removeStored(IDB_KEY.PDF_LIST, [latest]);
-
-    return prependStored(IDB_KEY.ARCHIVE_LIST, [archived]);
+    return archiveDocuments([latestOf(toRaw(PDF))]);
   }
 
-  async function batchAddArchive(documents: Set<PDF>) {
-    const archived = newestPerId(documents);
-    const moved = archived.map(item => keepingOtherVersion(item, archiveList.value));
-    const ids = new Set(archived.map(({ PDFId }) => PDFId));
-    const movedIds = new Set(moved.map(({ PDFId }) => PDFId));
+  function batchAddArchive(documents: Set<PDF>) {
+    return archiveDocuments(newestPerId(documents));
+  }
+
+  /** 移出檔案清單與放進封存在同一個交易內寫入；失敗時只回滾記憶體裡仍在封存的那幾份 */
+  async function archiveDocuments(documents: readonly PDF[]) {
+    const pending = documents.filter(PDF => archiveList.value.every(item => toRaw(item) !== PDF));
+    const ids = new Set(pending.map(({ PDFId }) => PDFId));
+    const moves = pending.map(original => ({
+      original,
+      moved: keepingOtherVersion(original, archiveList.value),
+      isListed: PDFList.value.some(({ PDFId }) => PDFId === original.PDFId),
+    }));
+    const { list, displaced } = moveInto(archiveList.value, moves);
+
+    if (moves.length === 0) return;
 
     PDFList.value = PDFList.value.filter(({ PDFId }) => !ids.has(PDFId));
-    archiveList.value = [...moved.toReversed(), ...archiveList.value.filter(({ PDFId }) => !movedIds.has(PDFId))];
+    archiveList.value = list;
 
     try {
-      await prependStored(IDB_KEY.ARCHIVE_LIST, moved.toReversed());
-      await removeStored(IDB_KEY.PDF_LIST, archived);
+      await transferStored(
+        IDB_KEY.PDF_LIST,
+        IDB_KEY.ARCHIVE_LIST,
+        pending,
+        moves.map(({ moved }) => moved).toReversed(),
+      );
     } catch (error) {
-      const originals = new Map(moved.map((item, index) => [latestOf(item), archived[index]]));
-      const returned = archiveList.value
-        .map(item => toRaw(item))
-        .filter(item => {
-          const original = originals.get(item);
+      const undone = undoMoves(archiveList.value, moves, displaced);
 
-          return original !== undefined && PDFList.value.every(({ PDFId }) => PDFId !== original.PDFId);
-        });
-
-      const relisted = returned
-        .map(item => {
-          const original = originals.get(item);
-
-          return sanitizeFolderId(
-            original && original.PDFId !== item.PDFId ? { ...item, PDFId: original.PDFId } : item,
-          );
-        })
-        .toReversed();
-
-      archiveList.value = archiveList.value.filter(item => !returned.includes(toRaw(item)));
-      PDFList.value = relisted.concat(PDFList.value);
-      await Promise.allSettled([
-        ...syncStored(IDB_KEY.ARCHIVE_LIST, archiveList.value, [...originals.keys()]),
-        ...syncStored(
-          IDB_KEY.PDF_LIST,
-          PDFList.value,
-          archived.map(item => latestOf(item)),
-        ),
-      ]);
+      PDFList.value = [...undone.relisted.map(item => sanitizeFolderId(item)), ...PDFList.value];
+      archiveList.value = undone.target;
+      await dropStoredSources(IDB_KEY.PDF_LIST, PDFList.value, undone.gone);
 
       throw error;
     }

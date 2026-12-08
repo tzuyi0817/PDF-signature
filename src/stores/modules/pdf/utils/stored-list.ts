@@ -35,18 +35,37 @@ function byId(items: readonly PDF[]) {
   return new Map(items.map(item => [item.PDFId, item]));
 }
 
+function prepended(stored: readonly PDF[], items: readonly PDF[]) {
+  const incoming = byId(items);
+  const newer = new Set(stored.filter(entry => isNewerThanAny(entry, incoming)).map(({ PDFId }) => PDFId));
+
+  return [
+    ...items.filter(({ PDFId }) => !newer.has(PDFId)),
+    ...stored.filter(({ PDFId }) => !incoming.has(PDFId) || newer.has(PDFId)),
+  ];
+}
+
+function without(stored: readonly PDF[], items: readonly PDF[]) {
+  const moved = byId(items);
+
+  return stored.filter(entry => !moved.has(entry.PDFId) || isNewerThanAny(entry, moved));
+}
+
 /** 把文件依序排在已存清單最前面，取代同 id 的舊版本 */
 export function prependStored(key: string, items: readonly PDF[]) {
-  const incoming = byId(items);
+  return updateStored(key, stored => prepended(stored, items));
+}
 
-  return updateStored(key, stored => {
-    const newer = new Set(stored.filter(entry => isNewerThanAny(entry, incoming)).map(({ PDFId }) => PDFId));
+/** 把 `removed` 從 `fromKey` 的清單移出、`added` 依序排到 `toKey` 清單最前面，兩份清單在同一個交易內寫入 */
+export function transferStored(fromKey: string, toKey: string, removed: readonly PDF[], added: readonly PDF[]) {
+  const write = () => {
+    return updateManyIdb<PDF[]>([fromKey, toKey], ([from = [], to = []]) => [
+      without(from, removed),
+      prepended(to, added),
+    ]);
+  };
 
-    return [
-      ...items.filter(({ PDFId }) => !newer.has(PDFId)),
-      ...stored.filter(({ PDFId }) => !incoming.has(PDFId) || newer.has(PDFId)),
-    ];
-  });
+  return trackStoredWrite(fromKey, () => trackStoredWrite(toKey, write));
 }
 
 /**
@@ -57,8 +76,9 @@ export function prependStored(key: string, items: readonly PDF[]) {
 export function moveStored(fromKeys: readonly string[], toKey: string, item: PDF, basedOn: number) {
   const keys = [...fromKeys, toKey];
   const isSame = ({ PDFId }: PDF) => PDFId === item.PDFId;
-  const write = () =>
-    updateManyIdb<PDF[]>(keys, stored => {
+
+  const write = () => {
+    return updateManyIdb<PDF[]>(keys, stored => {
       const lists = stored.map(list => list ?? []);
       const found = lists.flatMap(list => list.filter(isSame));
       const to = lists.at(-1) ?? [];
@@ -74,6 +94,7 @@ export function moveStored(fromKeys: readonly string[], toKey: string, item: PDF
 
       return [...from, listed ? to.map(entry => (entry === listed ? moved : entry)) : [moved, ...to]];
     });
+  };
 
   return keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
 }
@@ -95,8 +116,9 @@ export function restoredInto(list: readonly PDF[], { parked, restored, copy }: S
 export async function restoreStored(fromKey: string, toKey: string, restores: readonly StoredRestore[]) {
   const ids = new Set(restores.map(({ parked }) => parked.PDFId));
   let decided: (PDF | undefined)[] = [];
-  const write = () =>
-    updateManyIdb<PDF[]>([fromKey, toKey], ([from = [], to = []]) => {
+
+  const write = () => {
+    return updateManyIdb<PDF[]>([fromKey, toKey], ([from = [], to = []]) => {
       const isParked = ({ parked }: StoredRestore) => {
         const versions = from.filter(({ PDFId }) => PDFId === parked.PDFId).map(({ updateDate }) => updateDate);
 
@@ -111,6 +133,7 @@ export async function restoreStored(fromKey: string, toKey: string, restores: re
 
       return [from.filter(({ PDFId }) => !ids.has(PDFId)), [...added, ...to]];
     });
+  };
 
   await trackStoredWrite(fromKey, () => trackStoredWrite(toKey, write));
 
@@ -128,24 +151,7 @@ export function removeStoredVersions(key: string, items: readonly PDF[]) {
 
 /** 把搬到別份清單的文件從已存清單移出 */
 export function removeStored(key: string, items: readonly PDF[]) {
-  const moved = byId(items);
-
-  return updateStored(key, stored => {
-    return stored.filter(entry => !moved.has(entry.PDFId) || isNewerThanAny(entry, moved));
-  });
-}
-
-/** 寫入失敗後，讓已存清單裡這幾份文件的去留與記憶體清單一致；不動其他文件 */
-export function syncStored(key: string, list: readonly PDF[], documents: readonly PDF[]) {
-  const ids = new Set(documents.map(({ PDFId }) => PDFId));
-  const present = list.filter(({ PDFId }) => ids.has(PDFId));
-  const absent = documents.filter(({ PDFId }) => present.every(item => item.PDFId !== PDFId));
-  const writes: Promise<void>[] = [];
-
-  if (present.length > 0) writes.push(prependStored(key, present));
-  if (absent.length > 0) writes.push(removeStored(key, absent));
-
-  return writes;
+  return updateStored(key, stored => without(stored, items));
 }
 
 /** 依 id 從已存清單刪除，不論版本 */
