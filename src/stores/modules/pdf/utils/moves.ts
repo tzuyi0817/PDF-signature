@@ -26,7 +26,14 @@ export interface MoveOptions {
 }
 
 const movingTo = new WeakMap<PDF, string>();
-const pendingMoves = new Set<{ move: ListMove; keys: readonly string[]; isExact: boolean }>();
+interface PendingMove {
+  move: ListMove;
+  keys: readonly string[];
+  target: string;
+  isExact: boolean;
+}
+
+const pendingMoves = new Set<PendingMove>();
 
 /** 把文件依序排到目的清單最前面，取代同 id 的項目；`displaced` 是被取代的那幾份 */
 export function moveInto(target: readonly PDF[], moves: readonly ListMove[]) {
@@ -88,6 +95,26 @@ function upstreamOf(moves: readonly ListMove[]) {
   });
 }
 
+/** 加上把 `matched` 裡的文件放進來源清單、還沒寫完的那幾次搬移 */
+function withPendingUpstream(matched: readonly PendingMove[]): readonly PendingMove[] {
+  const more = [...pendingMoves].filter(entry => {
+    return !matched.includes(entry) && matched.some(({ move }) => latestOf(entry.move.moved) === move.original);
+  });
+
+  return more.length === 0 ? matched : withPendingUpstream([...matched, ...more]);
+}
+
+/** 正搬往 `targetKey` 還沒寫完、要永久刪除的那幾份的來源清單（含更早還沒寫完的搬移的來源）；刪除時一併移出，那幾次搬移失敗時才不會留在來源清單 */
+export function pendingSourcesOf(targetKey: string, ids: ReadonlySet<string>) {
+  const deleted = [...pendingMoves].filter(({ move, target }) => {
+    return target === targetKey && ids.has(latestOf(move.moved).PDFId);
+  });
+
+  return withPendingUpstream(deleted).flatMap(({ move, keys, isExact }) => {
+    return keys.map(key => ({ key, removed: [move.original], isExact }));
+  });
+}
+
 /** 已存的來源清單已沒有、沒放進目的清單的那幾份，畫面上也從目的清單移出（來源清單不放回，等重讀跟上已存的） */
 function dropSkipped(target: MoveList, skipped: readonly ListMove[], displaced: readonly PDF[]) {
   if (skipped.length === 0) return;
@@ -127,7 +154,7 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
 
   const sourceKeys = sources.map(({ key }) => key);
   const upstream = upstreamOf(moves);
-  const pending = moves.map(move => ({ move, keys: sourceKeys, isExact }));
+  const pending = moves.map(move => ({ move, keys: sourceKeys, target: target.key, isExact }));
 
   for (const entry of pending) pendingMoves.add(entry);
 

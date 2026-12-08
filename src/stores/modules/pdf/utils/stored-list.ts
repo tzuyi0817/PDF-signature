@@ -65,7 +65,7 @@ function withoutVersions(stored: readonly PDF[], items: readonly PDF[]) {
   return stored.filter(entry => !isMoved(entry));
 }
 
-interface StoredRemoval {
+export interface StoredRemoval {
   key: string;
   removed: readonly PDF[];
   isExact: boolean;
@@ -147,9 +147,14 @@ export async function transferStored(
     });
   };
 
-  await keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
+  await trackStoredWrites(keys, write);
 
   return skipped;
+}
+
+/** 寫入多份清單的同一個交易，每份清單都計入本分頁的寫入，成功後通知其他分頁 */
+function trackStoredWrites(keys: readonly string[], write: () => Promise<void>) {
+  return keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
 }
 
 /**
@@ -229,9 +234,26 @@ export function removeStored(key: string, items: readonly PDF[]) {
   return updateStored(key, stored => without(stored, items));
 }
 
-/** 依 id 從已存清單刪除，不論版本 */
-export function deleteStored(key: string, ids: ReadonlySet<string>) {
-  return filterStored(key, ({ PDFId }) => !ids.has(PDFId));
+/** 依 id 從已存清單刪除，不論版本；`upstream` 在同一個交易內一併移出 */
+export function deleteStored(key: string, ids: ReadonlySet<string>, upstream: readonly StoredRemoval[] = []) {
+  const sourceKeys = [...new Set(upstream.map(removal => removal.key))].filter(source => source !== key);
+  const keys = [key, ...sourceKeys];
+
+  return trackStoredWrites(keys, () => {
+    return updateManyIdb<PDF[]>(keys, stored => {
+      const [list = [], ...sources] = stored;
+
+      return [
+        list.filter(({ PDFId }) => !ids.has(PDFId)),
+        ...sourceKeys.map((source, index) => {
+          return removeAll(
+            sources[index] ?? [],
+            upstream.filter(removal => removal.key === source),
+          );
+        }),
+      ];
+    });
+  });
 }
 
 export function filterStored(key: string, keep: (item: PDF) => boolean) {

@@ -1,7 +1,7 @@
 import { toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { keepingOtherVersion, loadList, sanitizeFolderId, withoutFolder, type PdfLists } from '../utils/lists';
-import { moveDocuments } from '../utils/moves';
+import { moveDocuments, pendingSourcesOf } from '../utils/moves';
 import { deleteStored, filterStored, mapStored } from '../utils/stored-list';
 import { latestOf, newestPerId, replacements } from '../utils/versions';
 import type { MenuTab } from '@/types/menu';
@@ -41,17 +41,18 @@ export function useTrash({ PDFList, archiveList, trashList }: PdfLists) {
   function deleteTrash(id?: string) {
     if (!id) return;
 
-    trashList.value = trashList.value.filter(({ PDFId }) => id !== PDFId);
-
-    return deleteStored(IDB_KEY.TRASH_LIST, new Set([id]));
+    return deleteFromTrash(new Set([id]));
   }
 
   function batchDeleteTrash(documents: Set<PDF>) {
-    const ids = new Set([...documents].map(({ PDFId }) => PDFId));
+    return deleteFromTrash(new Set([...documents].map(({ PDFId }) => PDFId)));
+  }
 
+  /** 永久刪除；丟進垃圾桶還沒寫完的那幾份，一併從那次搬移的來源清單移出 */
+  function deleteFromTrash(ids: ReadonlySet<string>) {
     trashList.value = trashList.value.filter(({ PDFId }) => !ids.has(PDFId));
 
-    return deleteStored(IDB_KEY.TRASH_LIST, ids);
+    return deleteStored(IDB_KEY.TRASH_LIST, ids, pendingSourcesOf(IDB_KEY.TRASH_LIST, ids));
   }
 
   function filterTrash() {
