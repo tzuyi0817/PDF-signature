@@ -229,11 +229,6 @@ export async function restoreStored(fromKey: string, toKey: string, restores: re
   return decided;
 }
 
-/** 把搬到別份清單的文件從已存清單移出 */
-export function removeStored(key: string, items: readonly PDF[]) {
-  return updateStored(key, stored => without(stored, items));
-}
-
 /** 依 id 從已存清單刪除，不論版本；`upstream` 在同一個交易內一併移出 */
 export function deleteStored(key: string, ids: ReadonlySet<string>, upstream: readonly StoredRemoval[] = []) {
   const sourceKeys = [...new Set(upstream.map(removal => removal.key))].filter(source => source !== key);
