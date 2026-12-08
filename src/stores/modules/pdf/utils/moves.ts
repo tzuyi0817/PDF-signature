@@ -1,5 +1,5 @@
 import { toRaw, type Ref } from 'vue';
-import { transferStored, type StoredRemoval } from './stored-list';
+import { transferStored } from './stored-list';
 import { latestOf, replacements } from './versions';
 import type { PDF } from '@/types/pdf';
 
@@ -27,15 +27,6 @@ export interface MoveOptions {
 
 const movingTo = new WeakMap<PDF, string>();
 const pendingMoves = new Set<{ move: ListMove; keys: readonly string[]; isExact: boolean }>();
-
-/** 要搬的文件是另一次還沒寫完的搬移放進去的那份時，那次的來源清單也要移出它，那次失敗時才不會留在來源清單 */
-function upstreamOf(moves: readonly ListMove[]): StoredRemoval[] {
-  return [...pendingMoves].flatMap(({ move, keys, isExact }) => {
-    const isMovedAgain = moves.some(({ original }) => original === latestOf(move.moved));
-
-    return isMovedAgain ? keys.map(key => ({ key, removed: [move.original], isExact })) : [];
-  });
-}
 
 /** 把文件依序排到目的清單最前面，取代同 id 的項目；`displaced` 是被取代的那幾份 */
 export function moveInto(target: readonly PDF[], moves: readonly ListMove[]) {
@@ -88,6 +79,26 @@ function takeFrom(list: readonly PDF[], moves: readonly ListMove[], isExact: boo
   };
 }
 
+/** 要搬的文件是另一次還沒寫完的搬移放進去的那份時，那次的來源清單也要移出它，那次失敗時才不會留在來源清單 */
+function upstreamOf(moves: readonly ListMove[]) {
+  return [...pendingMoves].flatMap(({ move, keys, isExact }) => {
+    const again = moves.find(({ original }) => original === latestOf(move.moved));
+
+    return again ? keys.map(key => ({ key, removed: [move.original], isExact, owner: again.original.PDFId })) : [];
+  });
+}
+
+/** 已存的來源清單已沒有、沒放進目的清單的那幾份，畫面上也從目的清單移出（來源清單不放回，等重讀跟上已存的） */
+function dropSkipped(target: MoveList, skipped: readonly ListMove[], displaced: readonly PDF[]) {
+  if (skipped.length === 0) return;
+
+  for (const { original, moved } of skipped) {
+    if (replacements.get(original) === moved) replacements.delete(original);
+  }
+
+  target.list.value = undoMoves(target.list.value, skipped, displaced).target;
+}
+
 /**
  * 把文件從來源清單搬到目的清單：記憶體先改，所有清單在同一個交易內寫入。
  * 寫入失敗時 IndexedDB 不變，記憶體只回滾仍在目的清單的那幾份，放回它們原本所在的來源清單。
@@ -121,13 +132,12 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
   for (const entry of pending) pendingMoves.add(entry);
 
   try {
-    await transferStored(
-      sourceKeys,
-      target.key,
-      moves.map(({ original }) => original),
-      moves.map(({ moved }) => moved).toReversed(),
-      isExact,
-      upstream,
+    const skipped = await transferStored(sourceKeys, target.key, moves, isExact, upstream);
+
+    dropSkipped(
+      target,
+      moves.filter(move => skipped.includes(move)),
+      displaced,
     );
   } catch (error) {
     for (const { original, moved } of renamed) {

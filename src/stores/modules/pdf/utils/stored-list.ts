@@ -1,3 +1,4 @@
+import { IDB_KEY } from '@/constants/idb';
 import { updateIdb, updateManyIdb } from '@/utils/idb';
 import { trackStoredWrite } from '@/utils/tab-sync';
 import { StaleVersionError } from './versions';
@@ -64,48 +65,91 @@ function withoutVersions(stored: readonly PDF[], items: readonly PDF[]) {
   return stored.filter(entry => !isMoved(entry));
 }
 
-/** 交易內要另外移出的文件：寫入期間又被搬走、前一次搬移還沒寫完的那幾份 */
-export interface StoredRemoval {
+interface StoredRemoval {
   key: string;
   removed: readonly PDF[];
   isExact: boolean;
+  /** 找到 `removed` 時算作還在來源清單的那份文件的 id；沒給時是 `removed` 自己的 id */
+  owner?: string;
+}
+
+export interface StoredMove {
+  original: PDF;
+  moved: PDF;
+}
+
+const LIST_KEYS = [IDB_KEY.PDF_LIST, IDB_KEY.ARCHIVE_LIST, IDB_KEY.TRASH_LIST];
+
+function hasId(list: readonly PDF[], id: string) {
+  return list.some(({ PDFId }) => PDFId === id);
+}
+
+/** 已存的來源清單裡找得到的文件 id（`upstream` 找到的算在 `owner` 那份） */
+function listedIds(removals: readonly StoredRemoval[], listOf: (key: string) => readonly PDF[]) {
+  return new Set(
+    removals.flatMap(({ key, removed, owner }) => {
+      const list = listOf(key);
+
+      return removed.filter(item => hasId(list, item.PDFId)).map(item => owner ?? item.PDFId);
+    }),
+  );
+}
+
+function removeAll(list: PDF[], removals: readonly StoredRemoval[]) {
+  return removals.reduce((rest, { removed, isExact }) => {
+    return (isExact ? withoutVersions : without)(rest, removed);
+  }, list);
 }
 
 /**
- * 把 `removed` 從 `fromKeys` 的清單移出、`added` 依序排到 `toKey` 清單最前面，所有清單在同一個交易內寫入。
- * `isExact` 時只移出同一版（id 與 `updateDate` 都相同），同 id 的其他版本留著；`upstream` 一併在同一個交易內移出
+ * 把每份 `original` 從 `fromKeys` 的清單移出、`moved` 依序排到 `toKey` 清單最前面，所有清單在同一個交易內寫入。
+ * `isExact` 時只移出同一版（id 與 `updateDate` 都相同），同 id 的其他版本留著；`upstream` 一併在同一個交易內移出。
+ * 已存的來源清單（含 `upstream`）都沒有、卻已在其他清單的那份（其他分頁搬走了）不放進 `toKey`，回傳這幾份
  */
-export function transferStored(
+export async function transferStored(
   fromKeys: readonly string[],
   toKey: string,
-  removed: readonly PDF[],
-  added: readonly PDF[],
+  moves: readonly StoredMove[],
   isExact = false,
   upstream: readonly StoredRemoval[] = [],
 ) {
-  const removals = [
+  const removed = moves.map(({ original }) => original);
+  const removals: StoredRemoval[] = [
     ...fromKeys.map(key => ({ key, removed, isExact })),
     ...upstream.filter(({ key }) => key !== toKey),
   ];
   const sourceKeys = [...new Set(removals.map(({ key }) => key))];
+  const otherKeys = LIST_KEYS.filter(key => key !== toKey && !sourceKeys.includes(key));
   const keys = [...sourceKeys, toKey];
-  const write = () => {
-    return updateManyIdb<PDF[]>(keys, stored => {
-      const lists = stored.map(list => list ?? []);
-      const sources = sourceKeys.map((key, index) => {
-        return removals
-          .filter(removal => removal.key === key)
-          .reduce(
-            (list, removal) => (removal.isExact ? withoutVersions : without)(list, removal.removed),
-            lists[index],
-          );
-      });
+  let skipped: StoredMove[] = [];
 
-      return [...sources, prepended(lists.at(-1) ?? [], added)];
+  const write = () => {
+    return updateManyIdb<PDF[]>([...keys, ...otherKeys], stored => {
+      const lists = stored.map(list => list ?? []);
+      const listOf = (key: string) => lists[sourceKeys.indexOf(key)] ?? [];
+      const others = lists.slice(keys.length);
+      const listed = listedIds(removals, listOf);
+      const isGone = ({ original }: StoredMove) => {
+        return !listed.has(original.PDFId) && others.some(list => hasId(list, original.PDFId));
+      };
+
+      skipped = moves.filter(move => isGone(move));
+
+      const added = moves.filter(move => !skipped.includes(move)).map(({ moved }) => moved);
+      const sources = sourceKeys.map(key =>
+        removeAll(
+          listOf(key),
+          removals.filter(removal => removal.key === key),
+        ),
+      );
+
+      return [...sources, prepended(lists[keys.length - 1], added.toReversed()), ...otherKeys.map(() => undefined)];
     });
   };
 
-  return keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
+  await keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
+
+  return skipped;
 }
 
 /**
