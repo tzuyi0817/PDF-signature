@@ -1,4 +1,5 @@
 import { toRaw, type Ref } from 'vue';
+import { requestStoredReload } from '@/utils/tab-sync';
 import { transferStored } from './stored-list';
 import { latestOf, replacements } from './versions';
 import type { PDF } from '@/types/pdf';
@@ -137,7 +138,7 @@ function dropSkipped(target: MoveList, skipped: readonly ListMove[], displaced: 
 
 /**
  * 把文件從來源清單搬到目的清單：記憶體先改，所有清單在同一個交易內寫入。
- * 寫入失敗時 IndexedDB 不變，記憶體只回滾仍在目的清單的那幾份，放回它們原本所在的來源清單。
+ * 寫入失敗時 IndexedDB 不變，記憶體只回滾仍在目的清單的那幾份，放回它們原本所在的來源清單，並重讀涉及的清單。
  * 同一份文件已有搬往同一份清單的寫入進行中時略過。回傳是否每一份都放進了目的清單（其他分頁已搬走的那幾份不放）
  */
 export async function moveDocuments({ sources, target, moves: requested, isExact = false }: MoveOptions) {
@@ -193,6 +194,8 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
 
       source.list.value = [...relisted, ...source.list.value];
     }
+
+    requestStoredReload([...sourceKeys, target.key, ...upstream.map(({ key }) => key)]);
 
     throw error;
   } finally {

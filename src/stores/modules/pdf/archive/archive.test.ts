@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
 import { createDocument, idb, setIdbValue, setupPdfStoreTest, storedIds, storedList } from '@/stores/test-helpers';
+import { startStoredSync } from '@/utils/tab-sync';
 import { usePdfStore } from '..';
 import type { PDF } from '@/types/pdf';
 
@@ -281,6 +282,37 @@ describe('pdf store：封存', () => {
 
         expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
         expect(shown.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      });
+
+      it('兩筆寫入都失敗後重讀已存清單，畫面上文件回到檔案清單', async () => {
+        const store = usePdfStore();
+        const document = createDocument();
+
+        onTestFinished(startStoredSync(key => store.reloadList(key)));
+        store.PDFList = [document];
+        idb.set(IDB_KEY.PDF_LIST, [document]);
+
+        const held = failNextWrite();
+        const archiving = archive(store, ['doc-1']);
+
+        await vi.waitFor(() => expect(held.fail).toBeDefined());
+        idb.set(IDB_KEY.PDF_LIST, [document]);
+        idb.set(IDB_KEY.ARCHIVE_LIST, []);
+
+        const trash = failNextWrite();
+        const trashing = store.batchAddTrash(store.documentsOf(new Set(['doc-1']), 'archive'), 'archive');
+
+        await vi.waitFor(() => expect(trash.fail).toBeDefined());
+        held.fail?.();
+        await expect(archiving).rejects.toThrow('QuotaExceededError');
+        trash.fail?.();
+        await expect(trashing).rejects.toThrow('QuotaExceededError');
+
+        await vi.waitFor(() => {
+          expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+          expect(store.archiveList).toEqual([]);
+          expect(store.trashList).toEqual([]);
+        });
       });
 
       it('封存寫入期間從封存還原同一份文件、封存寫入失敗時，文件回到檔案清單且只有一份', async () => {
