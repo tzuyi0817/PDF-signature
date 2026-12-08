@@ -7,6 +7,7 @@ import { useWarnPopup } from '@/hooks/use-warn-popup';
 import { useConfigStore, usePdfStore } from '@/stores';
 import { toStoredDocument } from '@/utils/pdf-document';
 import CompletePreview from './CompletePreview.vue';
+import type { PDF } from '@/types/pdf';
 
 type WarnType = 'archive' | 'trash';
 
@@ -17,6 +18,8 @@ const { currentPDF } = storeToRefs(usePdfStore());
 const { t } = useI18n();
 const { isShowWarnPopup, Popup, goPage, toggleWarnPopup } = useWarnPopup();
 const SignEncryption = defineAsyncComponent(() => import('@/components/biz/sign-encryption/src/index.vue'));
+let archived: PDF | undefined;
+
 const warnContent = computed(() => {
   const contentMap = {
     archive: 'prompt.sure_archive_file',
@@ -33,9 +36,10 @@ function openWarnPopup(type: WarnType) {
 function warnConfirm() {
   const { addArchive, addTrash } = usePdfStore();
   const isArchive = warnType.value === 'archive';
-  const file = toStoredDocument(currentPDF.value);
+  const file = archived ?? toStoredDocument(currentPDF.value);
 
   if (isArchive) {
+    archived = file;
     addArchive(file);
   } else {
     addTrash(file);

@@ -1,6 +1,6 @@
 import { toRaw, type Ref } from 'vue';
 import { transferStored, type StoredRemoval } from './stored-list';
-import { latestOf } from './versions';
+import { latestOf, replacements } from './versions';
 import type { PDF } from '@/types/pdf';
 
 export interface ListMove {
@@ -110,6 +110,10 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
   target.list.value = list;
   for (const { original } of moves) movingTo.set(original, target.key);
 
+  const renamed = moves.filter(({ original, moved }) => moved.PDFId !== original.PDFId);
+
+  for (const { original, moved } of renamed) replacements.set(original, moved);
+
   const sourceKeys = sources.map(({ key }) => key);
   const upstream = upstreamOf(moves);
   const pending = moves.map(move => ({ move, keys: sourceKeys, isExact }));
@@ -126,6 +130,10 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
       upstream,
     );
   } catch (error) {
+    for (const { original, moved } of renamed) {
+      if (replacements.get(original) === moved) replacements.delete(original);
+    }
+
     const undone = undoMoves(target.list.value, moves, displaced);
 
     target.list.value = undone.target;

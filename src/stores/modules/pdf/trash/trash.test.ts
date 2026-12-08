@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { createDocument, idb, setIdbValue, setupPdfStoreTest, storedIds, storedList } from '@/stores/test-helpers';
+import {
+  createDocument,
+  holdNextWrite,
+  idb,
+  setIdbValue,
+  setupPdfStoreTest,
+  storedIds,
+  storedList,
+} from '@/stores/test-helpers';
 import { usePdfStore } from '..';
 import type { PDF } from '@/types/pdf';
 
@@ -183,6 +191,53 @@ describe('pdf store：垃圾桶', () => {
       expect(storedList(IDB_KEY.ARCHIVE_LIST).map(({ name }) => name)).toEqual(['first']);
       expect(storedList(IDB_KEY.TRASH_LIST).map(({ name }) => name)).toEqual(['signed']);
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+    });
+
+    it.each([
+      ['封存寫入完成後', false],
+      ['封存寫入期間', true],
+    ] as const)('封存時改用新的 id，%s不指定來源丟垃圾桶，移出的是封存進去的那份', async (_, isPending) => {
+      const store = usePdfStore();
+      const archived = createDocument({ name: 'first' });
+      const listed = createDocument({ name: 'signed', updateDate: 5 });
+
+      store.archiveList = [archived];
+      idb.set(IDB_KEY.ARCHIVE_LIST, [archived]);
+      store.PDFList = [listed];
+      idb.set(IDB_KEY.PDF_LIST, [listed]);
+
+      const held = isPending ? holdNextWrite() : undefined;
+      const archiving = store.addArchive(listed);
+
+      if (!held) await archiving;
+      await store.addTrash(listed);
+      held?.release?.();
+      await archiving;
+
+      expect(store.archiveList.map(({ name }) => name)).toEqual(['first']);
+      expect(storedList(IDB_KEY.ARCHIVE_LIST).map(({ name }) => name)).toEqual(['first']);
+      expect(store.trashList.map(({ name }) => name)).toEqual(['signed']);
+      expect(storedList(IDB_KEY.TRASH_LIST).map(({ name }) => name)).toEqual(['signed']);
+    });
+
+    it('封存時改用新的 id 但寫入失敗，之後不指定來源丟垃圾桶，移出的是檔案清單那份', async () => {
+      const store = usePdfStore();
+      const archived = createDocument({ name: 'first' });
+      const listed = createDocument({ name: 'signed', updateDate: 5 });
+
+      store.archiveList = [archived];
+      idb.set(IDB_KEY.ARCHIVE_LIST, [archived]);
+      store.PDFList = [listed];
+      idb.set(IDB_KEY.PDF_LIST, [listed]);
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.addArchive(listed)).rejects.toThrow('QuotaExceededError');
+      await store.addTrash(listed);
+
+      expect(store.PDFList).toEqual([]);
+      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+      expect(store.archiveList.map(({ name }) => name)).toEqual(['first']);
+      expect(store.trashList.map(({ name }) => name)).toEqual(['signed']);
     });
   });
 
