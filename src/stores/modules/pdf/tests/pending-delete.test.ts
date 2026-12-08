@@ -109,6 +109,42 @@ describe('pdf store：丟垃圾桶還沒寫完就永久刪除', () => {
     expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
   });
 
+  it('封存與從封存丟進已有另一版的垃圾桶都還沒寫完就永久刪除，兩次寫入都失敗後不會回到檔案清單', async () => {
+    const store = usePdfStore();
+    const document = createDocument({ updateDate: 2 });
+    const trashed = createDocument({ name: 'trashed', trashDate: 1 });
+
+    store.PDFList = [document];
+    idb.set(IDB_KEY.PDF_LIST, [document]);
+    store.trashList = [trashed];
+    idb.set(IDB_KEY.TRASH_LIST, [trashed]);
+
+    const archiveWrite = failNextWrite();
+    const archiving = store.addArchive(store.PDFList[0]);
+
+    await vi.waitFor(() => expect(archiveWrite.fail).toBeDefined());
+
+    const trashWrite = failNextWrite();
+    const trashing = store.addTrash(store.archiveList[0], 'archive');
+
+    await vi.waitFor(() => expect(trashWrite.fail).toBeDefined());
+
+    const [renamed] = store.trashList;
+
+    idb.set(IDB_KEY.PDF_LIST, [document]);
+    idb.delete(IDB_KEY.ARCHIVE_LIST);
+    idb.set(IDB_KEY.TRASH_LIST, [trashed]);
+    await store.deleteTrash(renamed.PDFId);
+    archiveWrite.fail?.();
+    trashWrite.fail?.();
+
+    await expect(archiving).rejects.toThrow('QuotaExceededError');
+    await expect(trashing).rejects.toThrow('QuotaExceededError');
+    expect(store.PDFList).toEqual([]);
+    expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+    expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['doc-1']);
+  });
+
   it('封存寫入期間永久刪除垃圾桶裡同 id 的另一版，封存失敗後檔案清單那份還在', async () => {
     const store = usePdfStore();
     const document = createDocument();

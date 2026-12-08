@@ -86,10 +86,19 @@ function takeFrom(list: readonly PDF[], moves: readonly ListMove[], isExact: boo
   };
 }
 
+/** 沿 `replacements` 從 `item` 往後追得到 `target`（含 `item` 自己） */
+function leadsTo(item: PDF, target: PDF): boolean {
+  if (item === target) return true;
+
+  const next = replacements.get(item);
+
+  return next !== undefined && leadsTo(next, target);
+}
+
 /** 要搬的文件是另一次還沒寫完的搬移放進去的那份時，那次的來源清單也要移出它，那次失敗時才不會留在來源清單 */
 function upstreamOf(moves: readonly ListMove[]) {
   return [...pendingMoves].flatMap(({ move, keys, isExact }) => {
-    const again = moves.find(({ original }) => original === latestOf(move.moved));
+    const again = moves.find(({ original }) => leadsTo(move.moved, original));
 
     return again ? keys.map(key => ({ key, removed: [move.original], isExact, owner: again.original.PDFId })) : [];
   });
@@ -98,7 +107,7 @@ function upstreamOf(moves: readonly ListMove[]) {
 /** 加上把 `matched` 裡的文件放進來源清單、還沒寫完的那幾次搬移 */
 function withPendingUpstream(matched: readonly PendingMove[]): readonly PendingMove[] {
   const more = [...pendingMoves].filter(entry => {
-    return !matched.includes(entry) && matched.some(({ move }) => latestOf(entry.move.moved) === move.original);
+    return !matched.includes(entry) && matched.some(({ move }) => leadsTo(entry.move.moved, move.original));
   });
 
   return more.length === 0 ? matched : withPendingUpstream([...matched, ...more]);

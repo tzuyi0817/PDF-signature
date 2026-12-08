@@ -227,6 +227,32 @@ describe('pdf store：封存', () => {
         expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['doc-1']);
       });
 
+      it('寫入期間文件從封存丟進已有另一版的垃圾桶，寫入失敗後不會回到檔案清單', async () => {
+        const store = usePdfStore();
+        const document = createDocument({ updateDate: 2 });
+        const trashed = createDocument({ name: 'trashed', trashDate: 1 });
+
+        store.PDFList = [document];
+        idb.set(IDB_KEY.PDF_LIST, [document]);
+        store.trashList = [trashed];
+        idb.set(IDB_KEY.TRASH_LIST, [trashed]);
+
+        const held = failNextWrite();
+        const archiving = archive(store, ['doc-1']);
+
+        await vi.waitFor(() => expect(held.fail).toBeDefined());
+        idb.set(IDB_KEY.PDF_LIST, [document]);
+        idb.delete(IDB_KEY.ARCHIVE_LIST);
+        await store.batchAddTrash(store.documentsOf(new Set(['doc-1']), 'archive'), 'archive');
+        held.fail?.();
+
+        await expect(archiving).rejects.toThrow('QuotaExceededError');
+        expect(store.PDFList).toEqual([]);
+        expect(store.trashList.map(({ name }) => name)).toEqual(['contract', 'trashed']);
+        expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+        expect(storedList(IDB_KEY.TRASH_LIST).map(({ name }) => name)).toEqual(['contract', 'trashed']);
+      });
+
       it('寫入期間文件從封存丟進垃圾桶、兩筆寫入都失敗時，文件仍存在檔案清單', async () => {
         const store = usePdfStore();
         const document = createDocument();
