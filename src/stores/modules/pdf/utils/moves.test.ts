@@ -6,7 +6,7 @@ import { replacements } from './versions';
 function moveOf(overrides: Partial<ListMove> = {}): ListMove {
   const original = createDocument();
 
-  return { original, moved: original, isListed: true, ...overrides };
+  return { original, moved: original, ...overrides };
 }
 
 describe('moveInto', () => {
@@ -33,7 +33,6 @@ describe('undoMoves', () => {
 
     expect(undone.relisted).toEqual([move.original]);
     expect(undone.target).toEqual([other, parked]);
-    expect(undone.gone).toEqual([]);
   });
 
   it('搬進去時改用新 id 的那份，以原本的 id 放回來源清單', () => {
@@ -58,21 +57,34 @@ describe('undoMoves', () => {
     expect(undone.target).toEqual([]);
   });
 
-  it('已被其他動作搬走的那份不動，列在 gone', () => {
+  it('已被其他動作搬走的那份不動', () => {
     const move = moveOf();
+    const other = createDocument({ PDFId: 'other' });
 
-    const undone = undoMoves([], [move], []);
+    const undone = undoMoves([other], [move], []);
 
     expect(undone.relisted).toEqual([]);
-    expect(undone.gone).toEqual([move]);
+    expect(undone.target).toEqual([other]);
   });
 
-  it('搬移前不在來源清單的那份只移出目的清單', () => {
-    const move = moveOf({ isListed: false });
+  it('丟進垃圾桶的那份以搬移前的物件放回，不帶 trashDate', () => {
+    const original = createDocument();
+    const move = moveOf({ original, moved: { ...original, trashDate: 10 } });
 
     const undone = undoMoves([move.moved], [move], []);
 
-    expect(undone.relisted).toEqual([]);
-    expect(undone.target).toEqual([]);
+    expect(undone.relisted[0]).toBe(original);
+  });
+
+  it('寫入期間被換成新物件的那份放回時不帶 trashDate', () => {
+    const original = createDocument({ folderId: 'f1' });
+    const move = moveOf({ original, moved: { ...original, trashDate: 10 } });
+    const replaced = { ...move.moved, folderId: undefined };
+
+    replacements.set(move.moved, replaced);
+
+    const undone = undoMoves([replaced], [move], []);
+
+    expect(undone.relisted).toEqual([{ ...original, folderId: undefined }]);
   });
 });

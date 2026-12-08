@@ -56,16 +56,36 @@ export function prependStored(key: string, items: readonly PDF[]) {
   return updateStored(key, stored => prepended(stored, items));
 }
 
-/** 把 `removed` 從 `fromKey` 的清單移出、`added` 依序排到 `toKey` 清單最前面，兩份清單在同一個交易內寫入 */
-export function transferStored(fromKey: string, toKey: string, removed: readonly PDF[], added: readonly PDF[]) {
-  const write = () => {
-    return updateManyIdb<PDF[]>([fromKey, toKey], ([from = [], to = []]) => [
-      without(from, removed),
-      prepended(to, added),
-    ]);
+function withoutVersions(stored: readonly PDF[], items: readonly PDF[]) {
+  const isMoved = (entry: PDF) => {
+    return items.some(({ PDFId, updateDate }) => entry.PDFId === PDFId && entry.updateDate === updateDate);
   };
 
-  return trackStoredWrite(fromKey, () => trackStoredWrite(toKey, write));
+  return stored.filter(entry => !isMoved(entry));
+}
+
+/**
+ * 把 `removed` 從 `fromKeys` 的清單移出、`added` 依序排到 `toKey` 清單最前面，所有清單在同一個交易內寫入。
+ * `isExact` 時只移出同一版（id 與 `updateDate` 都相同），同 id 的其他版本留著
+ */
+export function transferStored(
+  fromKeys: readonly string[],
+  toKey: string,
+  removed: readonly PDF[],
+  added: readonly PDF[],
+  isExact = false,
+) {
+  const keys = [...fromKeys, toKey];
+  const remove = isExact ? withoutVersions : without;
+  const write = () => {
+    return updateManyIdb<PDF[]>(keys, stored => {
+      const lists = stored.map(list => list ?? []);
+
+      return [...lists.slice(0, -1).map(list => remove(list, removed)), prepended(lists.at(-1) ?? [], added)];
+    });
+  };
+
+  return keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
 }
 
 /**
@@ -138,15 +158,6 @@ export async function restoreStored(fromKey: string, toKey: string, restores: re
   await trackStoredWrite(fromKey, () => trackStoredWrite(toKey, write));
 
   return decided;
-}
-
-/** 只移出同一版（id 與 `updateDate` 都相同）的文件，同 id 的其他版本留著 */
-export function removeStoredVersions(key: string, items: readonly PDF[]) {
-  const isMoved = (entry: PDF) => {
-    return items.some(({ PDFId, updateDate }) => entry.PDFId === PDFId && entry.updateDate === updateDate);
-  };
-
-  return filterStored(key, entry => !isMoved(entry));
 }
 
 /** 把搬到別份清單的文件從已存清單移出 */

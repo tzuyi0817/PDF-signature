@@ -1,14 +1,8 @@
 import { toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { keepingOtherVersion, loadList, withoutFolder, type PdfLists } from '../utils/lists';
-import {
-  deleteStored,
-  filterStored,
-  mapStored,
-  prependStored,
-  removeStored,
-  removeStoredVersions,
-} from '../utils/stored-list';
+import { keepingOtherVersion, loadList, sanitizeFolderId, withoutFolder, type PdfLists } from '../utils/lists';
+import { moveDocuments } from '../utils/moves';
+import { deleteStored, filterStored, mapStored } from '../utils/stored-list';
 import { latestOf, newestPerId, replacements } from '../utils/versions';
 import type { MenuTab } from '@/types/menu';
 import type { PDF } from '@/types/pdf';
@@ -20,43 +14,28 @@ export function useTrash({ PDFList, archiveList, trashList }: PdfLists) {
 
   /** 沒指定來源時只移除同一版，檔案清單或封存裡同 id 的其他版本留著 */
   function addTrash(PDF: PDF, type?: MenuTab) {
-    const latest = latestOf(toRaw(PDF));
-    const trashed = keepingOtherVersion({ ...latest, trashDate: Date.now() }, trashList.value);
-    const isMoved = ({ PDFId, updateDate }: PDF) =>
-      PDFId === latest.PDFId && (type !== undefined || updateDate === latest.updateDate);
-    const remove = type ? removeStored : removeStoredVersions;
-
-    if (!type || type === 'file') {
-      PDFList.value = PDFList.value.filter(item => !isMoved(item));
-      remove(IDB_KEY.PDF_LIST, [latest]);
-    }
-
-    if (!type || type === 'archive') {
-      archiveList.value = archiveList.value.filter(item => !isMoved(item));
-      remove(IDB_KEY.ARCHIVE_LIST, [latest]);
-    }
-
-    trashList.value = [trashed, ...trashList.value.filter(({ PDFId }) => PDFId !== trashed.PDFId)];
-
-    return prependStored(IDB_KEY.TRASH_LIST, [trashed]);
+    return trashDocuments([latestOf(toRaw(PDF))], type);
   }
 
   function batchAddTrash(documents: Set<PDF>, type: MenuTab) {
-    const moved = newestPerId(documents);
-    const trashed = moved.map(PDF => keepingOtherVersion({ ...PDF, trashDate: Date.now() }, trashList.value));
-    const sourceIds = new Set(moved.map(({ PDFId }) => PDFId));
-    const trashedIds = new Set(trashed.map(({ PDFId }) => PDFId));
-    const writes: Promise<void>[] = [];
+    return trashDocuments(newestPerId(documents), type);
+  }
 
-    if (type === 'file') PDFList.value = PDFList.value.filter(({ PDFId }) => !sourceIds.has(PDFId));
-    if (type === 'archive') archiveList.value = archiveList.value.filter(({ PDFId }) => !sourceIds.has(PDFId));
+  function trashDocuments(documents: readonly PDF[], type: MenuTab | undefined) {
+    const files = { key: IDB_KEY.PDF_LIST, list: PDFList, relist: sanitizeFolderId };
+    const archive = { key: IDB_KEY.ARCHIVE_LIST, list: archiveList };
+    const sources = { file: [files], archive: [archive], trash: [] };
+    const trashDate = Date.now();
 
-    trashList.value = [...trashed.toReversed(), ...trashList.value.filter(({ PDFId }) => !trashedIds.has(PDFId))];
-
-    if (type === 'file') writes.push(removeStored(IDB_KEY.PDF_LIST, moved));
-    if (type === 'archive') writes.push(removeStored(IDB_KEY.ARCHIVE_LIST, moved));
-
-    return Promise.all([...writes, prependStored(IDB_KEY.TRASH_LIST, trashed.toReversed())]);
+    return moveDocuments({
+      sources: type ? sources[type] : [files, archive],
+      target: { key: IDB_KEY.TRASH_LIST, list: trashList },
+      moves: documents.map(original => ({
+        original,
+        moved: keepingOtherVersion({ ...original, trashDate }, trashList.value),
+      })),
+      isExact: !type,
+    });
   }
 
   function deleteTrash(id?: string) {

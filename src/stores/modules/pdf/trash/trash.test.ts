@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { createDocument, idb, setupPdfStoreTest, storedIds, storedList } from '@/stores/test-helpers';
+import { createDocument, idb, setIdbValue, setupPdfStoreTest, storedIds, storedList } from '@/stores/test-helpers';
 import { usePdfStore } from '..';
 import type { PDF } from '@/types/pdf';
 
@@ -183,6 +183,173 @@ describe('pdf store：垃圾桶', () => {
       expect(storedList(IDB_KEY.ARCHIVE_LIST).map(({ name }) => name)).toEqual(['first']);
       expect(storedList(IDB_KEY.TRASH_LIST).map(({ name }) => name)).toEqual(['signed']);
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+    });
+  });
+
+  describe('丟垃圾桶寫入失敗', () => {
+    type Store = ReturnType<typeof usePdfStore>;
+
+    const failNextWrite = () => {
+      const held: { fail?: () => void } = {};
+
+      setIdbValue.mockImplementationOnce(
+        () =>
+          new Promise<undefined>((_, reject) => {
+            held.fail = () => reject(new Error('QuotaExceededError'));
+          }),
+      );
+
+      return held;
+    };
+
+    describe.each([
+      ['不指定來源丟垃圾桶', 'PDFList', IDB_KEY.PDF_LIST, (store: Store, pdf: PDF) => store.addTrash(pdf)],
+      ['從檔案清單丟垃圾桶', 'PDFList', IDB_KEY.PDF_LIST, (store: Store, pdf: PDF) => store.addTrash(pdf, 'file')],
+      [
+        '從檔案清單批次丟垃圾桶',
+        'PDFList',
+        IDB_KEY.PDF_LIST,
+        (store: Store, pdf: PDF) => store.batchAddTrash(new Set([pdf]), 'file'),
+      ],
+      [
+        '從封存丟垃圾桶',
+        'archiveList',
+        IDB_KEY.ARCHIVE_LIST,
+        (store: Store, pdf: PDF) => store.addTrash(pdf, 'archive'),
+      ],
+      [
+        '從封存批次丟垃圾桶',
+        'archiveList',
+        IDB_KEY.ARCHIVE_LIST,
+        (store: Store, pdf: PDF) => store.batchAddTrash(new Set([pdf]), 'archive'),
+      ],
+    ] as const)('%s', (_, sourceName, sourceKey, trash) => {
+      const seed = (store: Store) => {
+        const document = createDocument();
+        const other = createDocument({ PDFId: 'other' });
+        const trashed = createDocument({ PDFId: 'trashed', trashDate: 1 });
+
+        store[sourceName] = [document, other];
+        idb.set(sourceKey, [document, other]);
+        store.trashList = [trashed];
+        idb.set(IDB_KEY.TRASH_LIST, [trashed]);
+
+        return store[sourceName][0];
+      };
+
+      it('來源清單與垃圾桶在同一個交易寫入，失敗時記憶體與儲存都不變', async () => {
+        const store = usePdfStore();
+        const listed = seed(store);
+
+        setIdbValue.mockClear();
+        setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+        await expect(trash(store, listed)).rejects.toThrow('QuotaExceededError');
+
+        expect(setIdbValue).toHaveBeenCalledTimes(1);
+        expect(store[sourceName].map(({ PDFId, trashDate }) => ({ PDFId, trashDate }))).toEqual([
+          { PDFId: 'doc-1', trashDate: undefined },
+          { PDFId: 'other', trashDate: undefined },
+        ]);
+        expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['trashed']);
+        expect(storedIds(sourceKey)).toEqual(['doc-1', 'other']);
+        expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['trashed']);
+      });
+
+      it('寫入成功時兩份清單一起更新', async () => {
+        const store = usePdfStore();
+        const listed = seed(store);
+
+        setIdbValue.mockClear();
+        await trash(store, listed);
+
+        expect(setIdbValue).toHaveBeenCalledTimes(1);
+        expect(storedIds(sourceKey)).toEqual(['other']);
+        expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['doc-1', 'trashed']);
+      });
+
+      it('寫入期間文件已被永久刪除，寫入失敗後不會回到來源清單', async () => {
+        const store = usePdfStore();
+        const listed = seed(store);
+        const held = failNextWrite();
+        const trashing = trash(store, listed);
+
+        await vi.waitFor(() => expect(held.fail).toBeDefined());
+        await store.deleteTrash('doc-1');
+        held.fail?.();
+
+        await expect(trashing).rejects.toThrow('QuotaExceededError');
+        expect(store[sourceName].map(({ PDFId }) => PDFId)).toEqual(['other']);
+        expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['trashed']);
+      });
+
+      it('連按兩次、第一次寫入失敗時，文件回到來源清單', async () => {
+        const store = usePdfStore();
+        const listed = seed(store);
+
+        setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+        const results = await Promise.allSettled([trash(store, listed), trash(store, listed)]);
+
+        expect(results.map(({ status }) => status)).toEqual(['rejected', 'fulfilled']);
+        expect(store[sourceName].map(({ PDFId }) => PDFId)).toEqual(['doc-1', 'other']);
+        expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['trashed']);
+        expect(storedIds(sourceKey)).toEqual(['doc-1', 'other']);
+        expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['trashed']);
+      });
+    });
+
+    it('垃圾桶裡同一版的那份被取代後寫入失敗，原本那份回到垃圾桶', async () => {
+      const store = usePdfStore();
+      const document = createDocument({ name: 'listed' });
+      const trashed = createDocument({ name: 'trashed', trashDate: 1 });
+
+      store.PDFList = [document];
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+      store.trashList = [trashed];
+      idb.set(IDB_KEY.TRASH_LIST, [trashed]);
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.addTrash(store.PDFList[0], 'file')).rejects.toThrow('QuotaExceededError');
+
+      expect(store.PDFList.map(({ name }) => name)).toEqual(['listed']);
+      expect(store.trashList.map(({ name, trashDate }) => ({ name, trashDate }))).toEqual([
+        { name: 'trashed', trashDate: 1 },
+      ]);
+    });
+
+    it('不指定來源時檔案清單與封存都有同一版，失敗後兩邊都放回', async () => {
+      const store = usePdfStore();
+      const document = createDocument();
+
+      store.PDFList = [document];
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+      store.archiveList = [createDocument()];
+      idb.set(IDB_KEY.ARCHIVE_LIST, [createDocument()]);
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.addTrash(store.PDFList[0])).rejects.toThrow('QuotaExceededError');
+
+      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(store.archiveList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(store.trashList).toEqual([]);
+      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
+      expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual(['doc-1']);
+    });
+
+    it('刪除資料夾時丟垃圾桶寫入失敗，檔案回到檔案清單', async () => {
+      const store = usePdfStore();
+      const document = createDocument({ folderId: 'f1' });
+
+      store.PDFList = [document];
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+      await expect(store.trashFilesByFolderIds(new Set(['f1']))).rejects.toThrow('QuotaExceededError');
+
+      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+      expect(store.trashList).toEqual([]);
+      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
     });
   });
 });

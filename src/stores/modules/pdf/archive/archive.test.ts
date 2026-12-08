@@ -223,8 +223,36 @@ describe('pdf store：封存', () => {
         expect(store.PDFList).toEqual([]);
         expect(store.archiveList).toEqual([]);
         expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
-        expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
-        expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['doc-1']);
+      });
+
+      it('寫入期間文件從封存丟進垃圾桶、兩筆寫入都失敗時，文件仍存在檔案清單', async () => {
+        const store = usePdfStore();
+        const document = createDocument();
+
+        store.PDFList = [document];
+        idb.set(IDB_KEY.PDF_LIST, [document]);
+
+        const held = failNextWrite();
+        const archiving = archive(store, ['doc-1']);
+
+        await vi.waitFor(() => expect(held.fail).toBeDefined());
+        idb.set(IDB_KEY.PDF_LIST, [document]);
+        idb.set(IDB_KEY.ARCHIVE_LIST, []);
+
+        const trash = failNextWrite();
+        const trashing = store.batchAddTrash(store.documentsOf(new Set(['doc-1']), 'archive'), 'archive');
+
+        await vi.waitFor(() => expect(trash.fail).toBeDefined());
+        held.fail?.();
+        await expect(archiving).rejects.toThrow('QuotaExceededError');
+        trash.fail?.();
+        await expect(trashing).rejects.toThrow('QuotaExceededError');
+        await Promise.resolve();
+
+        const shown = [...store.PDFList, ...store.archiveList, ...store.trashList];
+
+        expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
+        expect(shown.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
       });
 
       it('封存寫入期間從封存還原同一份文件、封存寫入失敗時，文件回到檔案清單且只有一份', async () => {
