@@ -164,6 +164,32 @@ test.describe('folder drag and drop', () => {
     await expect(fileItem).toHaveClass(/active/);
   });
 
+  test('should keep the last dragged file in place and selected when the move fails', async ({ page }) => {
+    const fileItem = await openFolderWithFile(page, 'Last Item Folder');
+
+    await fileItem.click();
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await dragItemTo(page, fileItem, page.getByRole('button', { name: /all files/i }));
+
+    await expect(page.getByText(/move failed/i)).toBeVisible();
+    await expect(fileItem).toBeVisible();
+    await expect(fileItem).toHaveClass(/active/);
+  });
+
+  test('should show the empty folder while moving its last file out is still saving', async ({ page }) => {
+    const fileItem = await openFolderWithFile(page, 'Last Item Folder');
+
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await dragItemTo(page, fileItem, page.getByRole('button', { name: /all files/i }));
+
+    await expect(page.getByText(/come and create a new file/i)).toBeVisible();
+    await expect(page.getByText(/no items found matching search criteria/i)).toBeHidden();
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+    await expect(page.getByText(/moved successfully/i)).toBeVisible();
+  });
+
   test('should keep the dragged files in place when the folder move fails', async ({ page }) => {
     await createMockFiles(page);
     await createMockFolders(page, ['Failed Child', 'Failed Target']);
@@ -183,6 +209,33 @@ test.describe('folder drag and drop', () => {
     await expect(page.getByText(/move failed/i)).toBeVisible();
     await expect(fileItem).toBeVisible();
     await expect(childFolder).toBeVisible();
+  });
+
+  test('should deselect the moved folder when only the file move fails', async ({ page }) => {
+    await createMockFiles(page);
+    await createMockFolders(page, ['Partial Child', 'Partial Target']);
+    await waitForFiles(page);
+
+    const fileItem = page.locator(`li.sign-file:has-text("${MOCK_FILES[0].name}")`);
+    const childFolder = page.locator('.folder-row:has-text("Partial Child")');
+    const targetFolder = page.locator('.folder-row:has-text("Partial Target")');
+
+    await fileItem.click();
+    await childFolder.click();
+    await expect(childFolder).toHaveClass(/active/);
+
+    await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+    await dragItemTo(page, fileItem, targetFolder);
+
+    await expect(page.getByText(/some items could not be moved/i)).toBeVisible();
+    await expect(childFolder).toBeHidden();
+    await expect(fileItem).toHaveClass(/active/);
+
+    // With the file deselected nothing is left selected, so clicking navigates into the folder.
+    await fileItem.click();
+    await targetFolder.click();
+    await expect(childFolder).toBeInViewport();
   });
 
   test('should keep a selection hidden by the search after dragging the visible one', async ({ page }) => {

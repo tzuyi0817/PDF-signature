@@ -29,6 +29,7 @@
     "items_count": "{count} elementer",
     "move_failed": "Flyttingen mislyktes",
     "move_here": "Flytt hit",
+    "move_partial": "Noen elementer kunne ikke flyttes",
     "move_to": "Flytt til mappe",
     "moved": "Flyttet",
     "name_placeholder": "Skriv inn mappenavn",

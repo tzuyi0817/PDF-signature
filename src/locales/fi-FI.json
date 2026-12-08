@@ -29,6 +29,7 @@
     "items_count": "{count} kohdetta",
     "move_failed": "Siirto epäonnistui",
     "move_here": "Siirrä tänne",
+    "move_partial": "Joitakin kohteita ei voitu siirtää",
     "move_to": "Siirrä kansioon",
     "moved": "Siirretty",
     "name_placeholder": "Syötä kansion nimi",

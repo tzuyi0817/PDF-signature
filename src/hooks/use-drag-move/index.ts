@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { showToast, toSvgSymbolId } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
@@ -30,14 +30,19 @@ const DRAG_PREVIEW_OFFSET = 16;
 const draggingPayload = ref<DragMovePayload | null>(null);
 /** 目前 dragover 中的放置目標 key，null 表示無；游標同時只會位於一個放置目標上 */
 const dragOverKey = ref<string | null>(null);
+/** 正在寫入的拖放移動數；拖放可能重疊，故以計數判斷 */
+const pendingDropMoves = ref(0);
 /** 放置目標合法性快取；payload 與清單在拖曳期間不變，每個目標整趟拖曳只需計算一次 */
 const dropCandidateCache = new Map<string, boolean>();
 /** 拖曳來源的 id 集合 */
 let dragSourceIds = new Set<string>();
-/** 拖曳移動成功後的回呼，由發起拖曳的元件註冊（例如清除批次選取） */
-let onMovedCallback: (() => void) | null = null;
+/** 項目移動後的回呼，帶入實際移走的項目，由發起拖曳的元件註冊（例如取消勾選） */
+let onMovedCallback: ((moved: DragMovePayload) => void) | null = null;
 /** 追蹤 dragenter / dragleave 配對次數，避免游標移入子元素時高亮閃爍 */
 let enterCount = 0;
+
+/** 拖放移動是否正在寫入 */
+const isDropMoving = computed(() => pendingDropMoves.value > 0);
 
 function toDropKey(targetFolderId: string | null) {
   return targetFolderId ?? ROOT_DROP_KEY;
@@ -151,7 +156,7 @@ function startDragMove(
   event: DragEvent,
   payload: DragMovePayload,
   preview: DragMovePreview,
-  onMoved: (() => void) | null = null,
+  onMoved: ((moved: DragMovePayload) => void) | null = null,
 ) {
   draggingPayload.value = payload;
   dragSourceIds = new Set([...payload.pdfIds, ...payload.folderIds]);
@@ -229,22 +234,34 @@ export function useDragMove() {
 
     if (!folderMove && payload.pdfIds.length === 0) return;
 
+    let foldersMoved = false;
+
+    pendingDropMoves.value += 1;
+
     try {
       await folderMove;
+      foldersMoved = folderMove !== undefined;
 
       if (payload.pdfIds.length > 0) {
         await usePdfStore().moveFilesToFolder(new Set(payload.pdfIds), targetFolderId);
       }
     } catch {
-      showToast({ message: t('folder.move_failed'), type: 'error' });
+      if (foldersMoved) {
+        onMoved?.({ pdfIds: [], folderIds: payload.folderIds });
+      }
+
+      showToast({ message: t(foldersMoved ? 'folder.move_partial' : 'folder.move_failed'), type: 'error' });
       return;
+    } finally {
+      pendingDropMoves.value -= 1;
     }
 
     showToast(t('folder.moved'));
-    onMoved?.();
+    onMoved?.(payload);
   }
 
   return {
+    isDropMoving,
     isDragOverTarget,
     isDropCandidate,
     isDragSourceItem,

@@ -29,6 +29,7 @@
     "items_count": "{count} items",
     "move_failed": "Move failed",
     "move_here": "Move Here",
+    "move_partial": "Some items could not be moved",
     "move_to": "Move to Folder",
     "moved": "Moved successfully",
     "name_placeholder": "Enter folder name",

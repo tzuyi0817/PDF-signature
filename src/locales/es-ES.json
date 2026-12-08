@@ -29,6 +29,7 @@
     "items_count": "{count} elementos",
     "move_failed": "No se pudo mover",
     "move_here": "Mover aquí",
+    "move_partial": "No se pudieron mover algunos elementos",
     "move_to": "Mover a carpeta",
     "moved": "Movido con éxito",
     "name_placeholder": "Ingrese nombre de carpeta",

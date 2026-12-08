@@ -29,6 +29,7 @@
     "items_count": "Elementy: {count}",
     "move_failed": "Nie udało się przenieść",
     "move_here": "Przenieś tutaj",
+    "move_partial": "Nie udało się przenieść niektórych elementów",
     "move_to": "Przenieś do folderu",
     "moved": "Przeniesiono",
     "name_placeholder": "Wprowadź nazwę folderu",
