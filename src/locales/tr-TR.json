@@ -29,6 +29,7 @@
     "items_count": "{count} öğe",
     "move_failed": "Taşıma başarısız oldu",
     "move_here": "Buraya taşı",
+    "move_partial": "Bazı öğeler taşınamadı",
     "move_to": "Klasöre taşı",
     "moved": "Taşındı",
     "name_placeholder": "Klasör adı girin",

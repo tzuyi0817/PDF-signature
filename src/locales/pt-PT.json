@@ -29,6 +29,7 @@
     "items_count": "{count} itens",
     "move_failed": "Falha ao mover",
     "move_here": "Mover para aqui",
+    "move_partial": "Não foi possível mover alguns itens",
     "move_to": "Mover para pasta",
     "moved": "Movido com sucesso",
     "name_placeholder": "Introduza o nome da pasta",

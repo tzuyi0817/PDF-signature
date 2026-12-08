@@ -29,6 +29,7 @@
     "items_count": "{count} items",
     "move_failed": "Verplaatsen mislukt",
     "move_here": "Hierheen verplaatsen",
+    "move_partial": "Sommige items konden niet worden verplaatst",
     "move_to": "Verplaatsen naar map",
     "moved": "Verplaatst",
     "name_placeholder": "Voer mapnaam in",

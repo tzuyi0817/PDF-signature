@@ -29,6 +29,7 @@
     "items_count": "{count} Elemente",
     "move_failed": "Verschieben fehlgeschlagen",
     "move_here": "Hierher verschieben",
+    "move_partial": "Einige Elemente konnten nicht verschoben werden",
     "move_to": "In Ordner verschieben",
     "moved": "Verschoben",
     "name_placeholder": "Ordnernamen eingeben",

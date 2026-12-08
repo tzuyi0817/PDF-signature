@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Popup, showToast, SvgIcon } from '@/components/common';
 import { useFolderStore, usePdfStore } from '@/stores';
+import type { DragMovePayload } from '@/hooks/use-drag-move';
 import type { Folder } from '@/types/folder';
 
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
 }
 
 interface Emits {
-  moved: [];
+  moved: [moved: DragMovePayload];
   close: [];
 }
 
@@ -81,6 +82,10 @@ async function confirmMove() {
   moving.value = true;
 
   const targetId = browsingFolderId.value;
+  const relocatingFolderIds = [...props.movingFolderIds].filter(id => {
+    return folderStore.getFolderById(id)?.parentId !== targetId;
+  });
+  let foldersMoved = false;
 
   try {
     if (props.movingFolderIds.size > 0) {
@@ -93,6 +98,7 @@ async function confirmMove() {
       }
 
       await result;
+      foldersMoved = result !== undefined && relocatingFolderIds.length > 0;
     }
 
     if (props.pdfIds.size > 0) {
@@ -102,10 +108,14 @@ async function confirmMove() {
     }
 
     showToast(t('folder.moved'));
-    emit('moved');
+    emit('moved', { pdfIds: [...props.pdfIds], folderIds: [...props.movingFolderIds] });
     emit('close');
   } catch {
-    showToast({ message: t('folder.move_failed'), type: 'error' });
+    if (foldersMoved) {
+      emit('moved', { pdfIds: [], folderIds: relocatingFolderIds });
+    }
+
+    showToast({ message: t(foldersMoved ? 'folder.move_partial' : 'folder.move_failed'), type: 'error' });
   } finally {
     moving.value = false;
   }

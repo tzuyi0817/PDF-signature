@@ -29,6 +29,7 @@
     "items_count": "항목 {count}개",
     "move_failed": "이동하지 못했습니다",
     "move_here": "여기로 이동",
+    "move_partial": "일부 항목을 이동하지 못했습니다",
     "move_to": "폴더로 이동",
     "moved": "이동 완료",
     "name_placeholder": "폴더 이름 입력",

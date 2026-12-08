@@ -29,6 +29,7 @@
     "items_count": "{count} 件の項目",
     "move_failed": "移動に失敗しました",
     "move_here": "ここに移動",
+    "move_partial": "一部の項目を移動できませんでした",
     "move_to": "フォルダに移動",
     "moved": "移動しました",
     "name_placeholder": "フォルダ名を入力",

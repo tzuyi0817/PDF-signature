@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, defineAsyncComponent, readonly, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { SignFile } from '@/components/biz';
 import { BatchOperation, Checkbox, showToast, SvgIcon } from '@/components/common';
@@ -146,8 +146,9 @@ function closeMoveModal() {
   isShowMoveModal.value = false;
 }
 
-function onMovedByModal() {
-  deselect({ pdfIds: [...singleMovePdfIds.value], folderIds: [...movingFolderIds.value] });
+function onMovedByModal(moved: DragMovePayload) {
+  deselect(moved);
+  movingFolderIds.value = new Set([...movingFolderIds.value].filter(id => !moved.folderIds.includes(id)));
 }
 
 function onFileStartDrag(file: PDF, event: DragEvent) {
@@ -168,14 +169,14 @@ function onFolderStartDrag(folder: Folder, event: DragEvent) {
   );
 }
 
-/** 拖曳來源若在批次選取內，改為拖曳整個可見的批次選取；移動成功後只取消被移動項目的勾選 */
+/** 拖曳來源若在批次選取內，改為拖曳整個可見的批次選取；移動後只取消實際移走項目的勾選 */
 function startItemDrag(event: DragEvent, isInBatch: boolean, single: DragMovePayload, preview: DragMovePreview) {
   const pdfIds = [...visibleBatch.value];
   const folderIds = [...visibleFolderBatch.value];
   const total = pdfIds.length + folderIds.length;
 
   if (!isInBatch || total <= 1) {
-    startDragMove(event, single, preview, () => deselect(single));
+    startDragMove(event, single, preview, deselect);
     return;
   }
 
@@ -183,7 +184,7 @@ function startItemDrag(event: DragEvent, isInBatch: boolean, single: DragMovePay
     event,
     { pdfIds, folderIds },
     { label: t('folder.items_count', { count: total }), icon: folderIds.length > 0 ? 'folder' : 'file_item' },
-    () => deselect({ pdfIds, folderIds }),
+    deselect,
   );
 }
 
@@ -192,7 +193,7 @@ function deselect({ pdfIds, folderIds }: DragMovePayload) {
   for (const id of folderIds) selectFolder(id, false);
 }
 
-defineExpose({ hasSelection, clearBatch });
+defineExpose({ hasSelection, clearBatch, isShowMoveModal: readonly(isShowMoveModal) });
 </script>
 
 <template>

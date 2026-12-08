@@ -29,6 +29,7 @@
     "items_count": "{count} عناصر",
     "move_failed": "تعذّر النقل",
     "move_here": "نقل إلى هنا",
+    "move_partial": "تعذّر نقل بعض العناصر",
     "move_to": "نقل إلى مجلد",
     "moved": "تم النقل بنجاح",
     "name_placeholder": "أدخل اسم المجلد",

@@ -29,6 +29,7 @@
     "items_count": "{count} פריטים",
     "move_failed": "ההעברה נכשלה",
     "move_here": "העבר לכאן",
+    "move_partial": "לא ניתן היה להעביר חלק מהפריטים",
     "move_to": "העבר לתיקייה",
     "moved": "הועבר בהצלחה",
     "name_placeholder": "הזן שם תיקייה",

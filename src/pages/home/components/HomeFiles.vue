@@ -2,6 +2,7 @@
 import { storeToRefs } from 'pinia';
 import { computed, ref, useTemplateRef } from 'vue';
 import { Popup } from '@/components/common';
+import { useDragMove } from '@/hooks/use-drag-move';
 import { useRedirect } from '@/hooks/use-redirect';
 import { useFolderStore, usePdfStore } from '@/stores';
 import CreateFolderDialog from './CreateFolderDialog.vue';
@@ -11,6 +12,7 @@ import HomeSignFiles from './HomeSignFiles.vue';
 import type { Folder } from '@/types/folder';
 
 const { goPage } = useRedirect();
+const { isDropMoving } = useDragMove();
 const pdfStore = usePdfStore();
 const folderStore = useFolderStore();
 const { PDFList } = storeToRefs(pdfStore);
@@ -18,7 +20,7 @@ const { currentFolderId } = storeToRefs(folderStore);
 const keyword = ref('');
 const isShowCreateFolder = ref(false);
 const renameTarget = ref<Folder>();
-const signFiles = useTemplateRef('signFiles');
+const signFiles = useTemplateRef<InstanceType<typeof HomeSignFiles>>('signFiles');
 const pendingFolderId = ref<string | null>();
 
 /** 目前資料夾底下的檔案 */
@@ -37,6 +39,10 @@ const foldersInView = computed(() => folderStore.childFolders(currentFolderId.va
 
 /** 目前層級是否有項目 */
 const hasItemsInFolder = computed(() => filesInFolder.value.length > 0 || foldersInView.value.length > 0);
+
+const isShowingFiles = computed(() => {
+  return hasItemsInFolder.value || Boolean(signFiles.value?.isShowMoveModal) || isDropMoving.value;
+});
 
 function openCreateFolder() {
   renameTarget.value = undefined;
@@ -85,7 +91,8 @@ function confirmNavigate() {
     <folder-breadcrumb @navigate="navigateToFolder" />
 
     <home-sign-files
-      v-if="hasItemsInFolder"
+      v-if="isShowingFiles"
+      v-show="hasItemsInFolder"
       ref="signFiles"
       type="file"
       :list="filesInFolder"
@@ -97,7 +104,7 @@ function confirmNavigate() {
     />
 
     <div
-      v-else
+      v-if="!hasItemsInFolder"
       class="flex h-full flex-col items-center justify-center gap-5"
     >
       <img
