@@ -13,6 +13,7 @@ type WarnType = 'archive' | 'trash';
 
 const warnType = ref<WarnType>('archive');
 const iShowEncryptPopup = ref(false);
+const isSubmitting = ref(false);
 const previewRoot = useTemplateRef('previewRoot');
 const { currentPDF } = storeToRefs(usePdfStore());
 const { t } = useI18n();
@@ -33,21 +34,28 @@ function openWarnPopup(type: WarnType) {
   toggleWarnPopup(true);
 }
 
-function warnConfirm() {
+async function warnConfirm() {
+  if (isSubmitting.value) return;
+
   const { addArchive, addTrash } = usePdfStore();
   const isArchive = warnType.value === 'archive';
   const file = archived ?? toStoredDocument(currentPDF.value);
 
-  if (isArchive) {
-    archived = file;
-    addArchive(file);
-  } else {
-    addTrash(file);
+  if (isArchive) archived = file;
+
+  isSubmitting.value = true;
+
+  try {
+    await (isArchive ? addArchive(file) : addTrash(file));
+  } finally {
+    isSubmitting.value = false;
+    toggleWarnPopup(false);
   }
+
   showToast(t(isArchive ? 'prompt.file_archived_success' : 'prompt.file_delete_success'));
-  toggleWarnPopup(false);
 
   if (isArchive) return;
+
   goPage('home');
 }
 
@@ -121,14 +129,24 @@ onBeforeUnmount(() => {
       <div class="flex justify-between lg:justify-evenly">
         <button
           class="btn btn-base"
+          :disabled="isSubmitting"
           @click="toggleWarnPopup(false)"
         >
           {{ $t('not_yet') }}
         </button>
+
         <button
           class="btn btn-primary"
+          :disabled="isSubmitting"
+          :aria-busy="isSubmitting"
           @click="warnConfirm"
         >
+          <span
+            v-if="isSubmitting"
+            class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+            aria-hidden="true"
+          ></span>
+
           {{ $t('confirm') }}
         </button>
       </div>

@@ -9,6 +9,7 @@ import {
   setMockCurrentPDF,
   STORED_BLOB,
 } from '../mocks/file';
+import { holdNextListWrite } from '../mocks/write';
 
 test.describe('complete page archive and trash after re-editing', { tag: [STORED_BLOB] }, () => {
   test.beforeEach(async ({ page }) => {
@@ -41,4 +42,42 @@ test.describe('complete page archive and trash after re-editing', { tag: [STORED
     await expect.poll(() => readStoredIds(page, IDB_KEY.TRASH_LIST)).toHaveLength(1);
     expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([MOCK_SIGNED_FILE.PDFId]);
   });
+
+  for (const icon of ['archive', 'trash'] as const) {
+    test(`${icon} keeps the popup busy until the write finishes`, async ({ page }) => {
+      const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
+
+      await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+      await page.getByTitle(`#icon-ic_${icon}`, { exact: true }).click();
+      await page.getByRole('button', { name: /confirm/i }).click();
+      await held;
+
+      await expect(page.getByRole('button', { name: /confirm/i })).toBeDisabled();
+      await expect(page.getByRole('button', { name: /confirm/i })).toHaveAttribute('aria-busy', 'true');
+      await expect(page.getByRole('button', { name: /not yet/i })).toBeDisabled();
+
+      await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
+
+      await expect(page.getByText(/(?:archived|deleted) successfully/i)).toBeVisible();
+      await expect(page.getByRole('button', { name: /confirm/i })).toBeHidden();
+    });
+
+    test(`${icon} shows an error and stays on the page when the write fails`, async ({ page }) => {
+      await page.evaluate(() => {
+        new MutationObserver(() => {
+          if (/(?:archived|deleted) successfully/i.test(document.body.textContent ?? '')) {
+            sessionStorage.setItem('success-shown', 'true');
+          }
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
+      await page.evaluate(() => sessionStorage.setItem('list-write', 'failed'));
+      await holdNextListWrite(page, IDB_KEY.PDF_LIST);
+      await page.getByTitle(`#icon-ic_${icon}`, { exact: true }).click();
+      await page.getByRole('button', { name: /confirm/i }).click();
+
+      await expect(page.getByRole('paragraph').filter({ hasText: /unknown error occurred/i })).toBeVisible();
+      await expect(page).toHaveURL(/\/complete$/);
+      expect(await page.evaluate(() => sessionStorage.getItem('success-shown'))).toBeNull();
+    });
+  }
 });
