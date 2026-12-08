@@ -197,7 +197,10 @@ export const usePdfStore = defineStore('pdf', () => {
       restoringIds.delete(signed.PDFId);
     }
 
+    const kept = latestOf(signed);
+
     removeParked(parked);
+    PDFList.value = PDFList.value.filter(item => item.PDFId !== kept.PDFId || toRaw(item) === kept);
   }
 
   /** 存回後，從畫面上的封存與垃圾桶移除寫入前停放的那幾份（寫入期間被換成的新物件也一併移除） */
