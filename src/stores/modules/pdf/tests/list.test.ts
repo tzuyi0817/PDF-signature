@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
+import { createDocument, createOverlay, idb, setIdbValue, setupPdfStoreTest, storedIds } from '@/stores/test-helpers';
 import { toStoredDocument } from '@/utils/pdf-document';
-import { useFolderStore } from '../folder';
-import { createDocument, createOverlay, idb, setIdbValue, setupPdfStoreTest, storedIds } from './test-helpers';
-import { usePdfStore } from '.';
+import { usePdfStore } from '..';
+import { useFolderStore } from '../../folder';
 import type { PDF } from '@/types/pdf';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 describe('pdf store：清單寫入與版本', () => {
   setupPdfStoreTest();
@@ -265,5 +265,22 @@ describe('pdf store：清單寫入與版本', () => {
       await expect(store.moveFilesToFolder(new Set(['doc-1']), 'target')).rejects.toThrow('QuotaExceededError');
       expect(store.PDFList.map(({ folderId }) => folderId)).toEqual(['source']);
     });
+  });
+
+  it.each([
+    ['新版在前', [200, 100]],
+    ['舊版在前', [100, 200]],
+  ] as const)('載入時同一 id 有兩份且%s，getPDF 只留下 updateDate 較新的那份，不改寫 IDB', async (_, dates) => {
+    const store = usePdfStore();
+    const [first, second] = dates.map(updateDate => createDocument({ name: `v${updateDate}`, updateDate }));
+
+    idb.set(IDB_KEY.PDF_LIST, [first, createDocument({ PDFId: 'other' }), second]);
+    await store.getPDF();
+
+    expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
+      { PDFId: 'doc-1', name: 'v200' },
+      { PDFId: 'other', name: 'contract' },
+    ]);
+    expect(idb.get(IDB_KEY.PDF_LIST)).toHaveLength(3);
   });
 });

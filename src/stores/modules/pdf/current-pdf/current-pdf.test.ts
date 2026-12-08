@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { createDocument, createOriginal, createOverlay, idb, setIdbValue, setupPdfStoreTest } from './test-helpers';
-import { usePdfStore } from '.';
+import {
+  createDocument,
+  createOriginal,
+  createOverlay,
+  idb,
+  setIdbValue,
+  setupPdfStoreTest,
+} from '@/stores/test-helpers';
+import { usePdfStore } from '..';
 import type { PDF } from '@/types/pdf';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 describe('pdf store：目前文件的簽署結果與底圖', () => {
   setupPdfStoreTest();

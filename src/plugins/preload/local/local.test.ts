@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
 import { usePdfStore } from '@/stores/modules/pdf';
-import { createDocument, setupPdfStoreTest, writeFromOtherTab } from '@/stores/modules/pdf/test-helpers';
+import { createDocument, setupPdfStoreTest, writeFromOtherTab } from '@/stores/test-helpers';
 import { preloadStorage } from '.';
 
 const afterRead = vi.hoisted(() => ({ current: (_key: unknown) => {} }));
@@ -12,7 +12,7 @@ vi.mock('@/stores', async () => ({
 }));
 
 vi.mock('idb-keyval', async () => {
-  const { idb, idbKeyvalMock } = await import('@/stores/modules/pdf/test-helpers');
+  const { idb, idbKeyvalMock } = await import('@/stores/test-helpers');
 
   return {
     ...idbKeyvalMock,

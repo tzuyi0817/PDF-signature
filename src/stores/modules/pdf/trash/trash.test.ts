@@ -1,25 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { createDocument, idb, setIdbValue, setupPdfStoreTest, storedIds, storedList } from './test-helpers';
-import { usePdfStore } from '.';
+import { createDocument, idb, setupPdfStoreTest, storedIds, storedList } from '@/stores/test-helpers';
+import { usePdfStore } from '..';
 import type { PDF } from '@/types/pdf';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
-describe('pdf store：封存與垃圾桶', () => {
+describe('pdf store：垃圾桶', () => {
   setupPdfStoreTest();
 
-  describe('重複移到封存與垃圾桶', () => {
+  describe('重複移到垃圾桶', () => {
     type Store = ReturnType<typeof usePdfStore>;
 
     it.each([
-      ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', (store: Store, pdf: PDF) => store.addArchive(pdf)],
-      [
-        '批次封存',
-        IDB_KEY.ARCHIVE_LIST,
-        'archiveList',
-        (store: Store, pdf: PDF) => store.batchAddArchive(new Set([pdf])),
-      ],
       ['丟垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', (store: Store, pdf: PDF) => store.addTrash(pdf)],
       [
         '批次丟垃圾桶',
@@ -50,13 +43,6 @@ describe('pdf store：封存與垃圾桶', () => {
       const ids = new Set(['doc-1', 'other']);
 
       it.each([
-        [
-          '批次封存',
-          'PDFList',
-          'archiveList',
-          IDB_KEY.ARCHIVE_LIST,
-          (store: Store) => store.batchAddArchive(store.documentsOf(ids, 'file')),
-        ],
         [
           '批次丟垃圾桶',
           'PDFList',
@@ -105,32 +91,17 @@ describe('pdf store：封存與垃圾桶', () => {
         idb.set(key, [first, createDocument({ PDFId: 'other' }), second]);
       };
 
-      it.each([
-        ['getPDF', IDB_KEY.PDF_LIST, 'PDFList', (store: Store) => store.getPDF()],
-        ['getArchive', IDB_KEY.ARCHIVE_LIST, 'archiveList', (store: Store) => store.getArchive()],
-        ['getTrash', IDB_KEY.TRASH_LIST, 'trashList', (store: Store) => store.getTrash()],
-      ] as const)('%s 只留下 updateDate 較新的那份，不改寫 IDB', async (_, key, listName, load) => {
+      it('getTrash 只留下 updateDate 較新的那份，不改寫 IDB', async () => {
         const store = usePdfStore();
 
-        seed(key);
-        await load(store);
+        seed(IDB_KEY.TRASH_LIST);
+        await store.getTrash();
 
-        expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
+        expect(store.trashList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
           { PDFId: 'doc-1', name: 'v200' },
           { PDFId: 'other', name: 'contract' },
         ]);
-        expect(idb.get(key)).toHaveLength(3);
-      });
-
-      it('封存載入後的文件，搬走的是較新的那份', async () => {
-        const store = usePdfStore();
-
-        seed(IDB_KEY.PDF_LIST);
-        await store.getPDF();
-        await store.addArchive(store.PDFList[0]);
-
-        expect(store.archiveList.map(({ name }) => name)).toEqual(['v200']);
-        expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['other']);
+        expect(idb.get(IDB_KEY.TRASH_LIST)).toHaveLength(3);
       });
 
       it('從垃圾桶還原載入後的文件，檔案清單只有一份', async () => {
@@ -150,9 +121,7 @@ describe('pdf store：封存與垃圾桶', () => {
     type Store = ReturnType<typeof usePdfStore>;
     type Move = (store: Store, pdf: PDF) => Promise<unknown>;
 
-    const moves: [string, 'archiveList' | 'trashList', string, Move][] = [
-      ['封存', 'archiveList', IDB_KEY.ARCHIVE_LIST, (store, pdf) => store.addArchive(pdf)],
-      ['批次封存', 'archiveList', IDB_KEY.ARCHIVE_LIST, (store, pdf) => store.batchAddArchive(new Set([pdf]))],
+    const moves: [string, 'trashList', string, Move][] = [
       ['丟垃圾桶', 'trashList', IDB_KEY.TRASH_LIST, (store, pdf) => store.addTrash(pdf, 'file')],
       ['批次丟垃圾桶', 'trashList', IDB_KEY.TRASH_LIST, (store, pdf) => store.batchAddTrash(new Set([pdf]), 'file')],
     ];
@@ -214,106 +183,6 @@ describe('pdf store：封存與垃圾桶', () => {
       expect(storedList(IDB_KEY.ARCHIVE_LIST).map(({ name }) => name)).toEqual(['first']);
       expect(storedList(IDB_KEY.TRASH_LIST).map(({ name }) => name)).toEqual(['signed']);
       expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
-    });
-
-    it('批次封存成新的 id 後寫入失敗，文件以原本的 id 回到檔案清單', async () => {
-      const store = usePdfStore();
-      const parked = createDocument({ name: 'first' });
-      const listed = createDocument({ name: 'signed', updateDate: 5 });
-
-      store.archiveList = [parked];
-      idb.set(IDB_KEY.ARCHIVE_LIST, [parked]);
-      store.PDFList = [listed];
-      idb.set(IDB_KEY.PDF_LIST, [listed]);
-      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
-
-      await expect(store.batchAddArchive(new Set([listed]))).rejects.toThrow('QuotaExceededError');
-
-      expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
-      expect(store.archiveList.map(({ name }) => name)).toEqual(['first']);
-      expect(storedList(IDB_KEY.ARCHIVE_LIST).map(({ name }) => name)).toEqual(['first']);
-      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
-    });
-  });
-
-  describe('批次封存寫入失敗', () => {
-    it.each([
-      ['封存清單', 0],
-      ['檔案清單', 1],
-    ])('%s寫入失敗時，文件回到檔案清單且兩份清單的儲存一致', async (_, failedCall) => {
-      const store = usePdfStore();
-      const document = createDocument();
-      const other = createDocument({ PDFId: 'other' });
-
-      store.PDFList = [document, other];
-      idb.set(IDB_KEY.PDF_LIST, [document, other]);
-      idb.set(IDB_KEY.ARCHIVE_LIST, []);
-
-      if (failedCall === 1) {
-        setIdbValue.mockImplementationOnce((storeKey, value) => Promise.resolve(void idb.set(storeKey, value)));
-      }
-      setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
-
-      await expect(store.batchAddArchive(new Set([document, other]))).rejects.toThrow('QuotaExceededError');
-
-      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1', 'other']);
-      expect(store.archiveList).toEqual([]);
-      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1', 'other']);
-      expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual([]);
-    });
-
-    it('寫入期間文件已從封存丟進垃圾桶，寫入失敗後不會回到檔案清單', async () => {
-      const store = usePdfStore();
-      const document = createDocument();
-      let failArchiveWrite: (() => void) | undefined;
-
-      store.PDFList = [document];
-      idb.set(IDB_KEY.PDF_LIST, [document]);
-      setIdbValue.mockImplementationOnce(
-        () =>
-          new Promise<undefined>((_, reject) => {
-            failArchiveWrite = () => reject(new Error('QuotaExceededError'));
-          }),
-      );
-
-      const archiving = store.batchAddArchive(new Set([document]));
-
-      await vi.waitFor(() => expect(failArchiveWrite).toBeDefined());
-      await store.batchAddTrash(store.documentsOf(new Set(['doc-1']), 'archive'), 'archive');
-      failArchiveWrite?.();
-
-      await expect(archiving).rejects.toThrow('QuotaExceededError');
-      expect(store.PDFList).toEqual([]);
-      expect(store.archiveList).toEqual([]);
-      expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
-      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
-    });
-
-    it('封存寫入期間從封存還原同一份文件、封存寫入失敗時，文件回到檔案清單且只有一份', async () => {
-      const store = usePdfStore();
-      const document = createDocument();
-      let failArchive: (() => void) | undefined;
-
-      store.PDFList = [document];
-      idb.set(IDB_KEY.PDF_LIST, [document]);
-      setIdbValue.mockImplementationOnce(
-        () =>
-          new Promise<undefined>((_, reject) => {
-            failArchive = () => reject(new Error('QuotaExceededError'));
-          }),
-      );
-
-      const archiving = store.batchAddArchive(new Set([document]));
-
-      await vi.waitFor(() => expect(failArchive).toBeDefined());
-      await expect(store.batchReductionArchive(store.documentsOf(new Set(['doc-1']), 'archive'))).rejects.toThrow();
-      failArchive?.();
-      await expect(archiving).rejects.toThrow('QuotaExceededError');
-
-      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
-      expect(store.archiveList).toEqual([]);
-      expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
-      expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual([]);
     });
   });
 });
