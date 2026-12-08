@@ -223,6 +223,8 @@ describe('pdf store：封存', () => {
         expect(store.PDFList).toEqual([]);
         expect(store.archiveList).toEqual([]);
         expect(store.trashList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+        expect(storedIds(IDB_KEY.PDF_LIST)).toEqual([]);
+        expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual(['doc-1']);
       });
 
       it('寫入期間文件從封存丟進垃圾桶、兩筆寫入都失敗時，文件仍存在檔案清單', async () => {

@@ -1,5 +1,5 @@
 import { toRaw, type Ref } from 'vue';
-import { transferStored } from './stored-list';
+import { transferStored, type StoredRemoval } from './stored-list';
 import { latestOf } from './versions';
 import type { PDF } from '@/types/pdf';
 
@@ -26,6 +26,16 @@ export interface MoveOptions {
 }
 
 const movingTo = new WeakMap<PDF, string>();
+const pendingMoves = new Set<{ move: ListMove; keys: readonly string[]; isExact: boolean }>();
+
+/** 要搬的文件是另一次還沒寫完的搬移放進去的那份時，那次的來源清單也要移出它，那次失敗時才不會留在來源清單 */
+function upstreamOf(moves: readonly ListMove[]): StoredRemoval[] {
+  return [...pendingMoves].flatMap(({ move, keys, isExact }) => {
+    const isMovedAgain = moves.some(({ original }) => original === latestOf(move.moved));
+
+    return isMovedAgain ? keys.map(key => ({ key, removed: [move.original], isExact })) : [];
+  });
+}
 
 /** 把文件依序排到目的清單最前面，取代同 id 的項目；`displaced` 是被取代的那幾份 */
 export function moveInto(target: readonly PDF[], moves: readonly ListMove[]) {
@@ -100,13 +110,20 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
   target.list.value = list;
   for (const { original } of moves) movingTo.set(original, target.key);
 
+  const sourceKeys = sources.map(({ key }) => key);
+  const upstream = upstreamOf(moves);
+  const pending = moves.map(move => ({ move, keys: sourceKeys, isExact }));
+
+  for (const entry of pending) pendingMoves.add(entry);
+
   try {
     await transferStored(
-      sources.map(({ key }) => key),
+      sourceKeys,
       target.key,
       moves.map(({ original }) => original),
       moves.map(({ moved }) => moved).toReversed(),
       isExact,
+      upstream,
     );
   } catch (error) {
     const undone = undoMoves(target.list.value, moves, displaced);
@@ -124,5 +141,6 @@ export async function moveDocuments({ sources, target, moves: requested, isExact
     throw error;
   } finally {
     for (const { original } of moves) movingTo.delete(original);
+    for (const entry of pending) pendingMoves.delete(entry);
   }
 }

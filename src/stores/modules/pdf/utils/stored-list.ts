@@ -64,9 +64,16 @@ function withoutVersions(stored: readonly PDF[], items: readonly PDF[]) {
   return stored.filter(entry => !isMoved(entry));
 }
 
+/** 交易內要另外移出的文件：寫入期間又被搬走、前一次搬移還沒寫完的那幾份 */
+export interface StoredRemoval {
+  key: string;
+  removed: readonly PDF[];
+  isExact: boolean;
+}
+
 /**
  * 把 `removed` 從 `fromKeys` 的清單移出、`added` 依序排到 `toKey` 清單最前面，所有清單在同一個交易內寫入。
- * `isExact` 時只移出同一版（id 與 `updateDate` 都相同），同 id 的其他版本留著
+ * `isExact` 時只移出同一版（id 與 `updateDate` 都相同），同 id 的其他版本留著；`upstream` 一併在同一個交易內移出
  */
 export function transferStored(
   fromKeys: readonly string[],
@@ -74,14 +81,27 @@ export function transferStored(
   removed: readonly PDF[],
   added: readonly PDF[],
   isExact = false,
+  upstream: readonly StoredRemoval[] = [],
 ) {
-  const keys = [...fromKeys, toKey];
-  const remove = isExact ? withoutVersions : without;
+  const removals = [
+    ...fromKeys.map(key => ({ key, removed, isExact })),
+    ...upstream.filter(({ key }) => key !== toKey),
+  ];
+  const sourceKeys = [...new Set(removals.map(({ key }) => key))];
+  const keys = [...sourceKeys, toKey];
   const write = () => {
     return updateManyIdb<PDF[]>(keys, stored => {
       const lists = stored.map(list => list ?? []);
+      const sources = sourceKeys.map((key, index) => {
+        return removals
+          .filter(removal => removal.key === key)
+          .reduce(
+            (list, removal) => (removal.isExact ? withoutVersions : without)(list, removal.removed),
+            lists[index],
+          );
+      });
 
-      return [...lists.slice(0, -1).map(list => remove(list, removed)), prepended(lists.at(-1) ?? [], added)];
+      return [...sources, prepended(lists.at(-1) ?? [], added)];
     });
   };
 
