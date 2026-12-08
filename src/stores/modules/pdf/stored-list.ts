@@ -1,6 +1,16 @@
-import { updateIdb } from '@/utils/idb';
+import { updateIdb, updateManyIdb } from '@/utils/idb';
 import { trackStoredWrite } from '@/utils/tab-sync';
+import { StaleVersionError } from './versions';
 import type { PDF } from '@/types/pdf';
+
+export interface StoredRestore {
+  /** 要從停放的清單移出的那份 */
+  parked: PDF;
+  /** `toKey` 清單沒有同 id 時放進去的那份 */
+  restored: PDF;
+  /** `toKey` 清單有同 id 的另一版時改放的那份（新的 id） */
+  copy: PDF;
+}
 
 /**
  * 對 IndexedDB 裡的文件清單套用差異。
@@ -37,6 +47,83 @@ export function prependStored(key: string, items: readonly PDF[]) {
       ...stored.filter(({ PDFId }) => !incoming.has(PDFId) || newer.has(PDFId)),
     ];
   });
+}
+
+/**
+ * 把存回的文件放進 `toKey` 的清單，並從 `fromKeys` 的清單移出同 id 那份，所有清單在同一個交易內寫入。
+ * `toKey` 已有同 id 時原位取代，否則排到最前面；資料夾沿用已存那份的。
+ * 同 id 那份已不在任何清單、或有比 `basedOn` 新的版本（其他分頁存過）時丟出 `StaleVersionError`，都不寫入
+ */
+export function moveStored(fromKeys: readonly string[], toKey: string, item: PDF, basedOn: number) {
+  const keys = [...fromKeys, toKey];
+  const isSame = ({ PDFId }: PDF) => PDFId === item.PDFId;
+  const write = () =>
+    updateManyIdb<PDF[]>(keys, stored => {
+      const lists = stored.map(list => list ?? []);
+      const found = lists.flatMap(list => list.filter(isSame));
+      const to = lists.at(-1) ?? [];
+      const listed = to.find(isSame);
+      const [kept] = listed ? [listed] : found;
+
+      if (!kept || found.some(({ updateDate }) => updateDate > basedOn)) throw new StaleVersionError();
+
+      const moved = { ...item, folderId: kept.folderId };
+      const from = lists
+        .slice(0, -1)
+        .map(list => (list.some(isSame) ? list.filter(entry => !isSame(entry)) : undefined));
+
+      return [...from, listed ? to.map(entry => (entry === listed ? moved : entry)) : [moved, ...to]];
+    });
+
+  return keys.reduceRight<() => Promise<void>>((next, key) => () => trackStoredWrite(key, next), write)();
+}
+
+/** 依 `toKey` 清單決定放進去的那份：沒有同 id 放原 id，同一版不放，另一版放新 id 的那份 */
+export function restoredInto(list: readonly PDF[], { parked, restored, copy }: StoredRestore) {
+  const listed = list.find(({ PDFId }) => PDFId === parked.PDFId);
+
+  if (!listed) return restored;
+
+  return listed.updateDate === parked.updateDate ? undefined : copy;
+}
+
+/**
+ * 把停放的文件還原到 `toKey` 的清單，移出與放進在同一個交易內寫入；`restores` 依要排在最前面的順序傳入。
+ * 放進去的那份依交易內讀到的 `toKey` 清單決定（見 `restoredInto`），回傳每一筆實際放進去的那份。
+ * 停放那份已不在已存清單、或已存的是較新的版本時丟出 `StaleVersionError`，都不寫入
+ */
+export async function restoreStored(fromKey: string, toKey: string, restores: readonly StoredRestore[]) {
+  const ids = new Set(restores.map(({ parked }) => parked.PDFId));
+  let decided: (PDF | undefined)[] = [];
+  const write = () =>
+    updateManyIdb<PDF[]>([fromKey, toKey], ([from = [], to = []]) => {
+      const isParked = ({ parked }: StoredRestore) => {
+        const versions = from.filter(({ PDFId }) => PDFId === parked.PDFId).map(({ updateDate }) => updateDate);
+
+        return versions.includes(parked.updateDate) && Math.max(...versions) === parked.updateDate;
+      };
+
+      if (!restores.every(isParked)) throw new StaleVersionError();
+
+      decided = restores.map(restore => restoredInto(to, restore));
+
+      const added = decided.flatMap(item => (item ? [item] : []));
+
+      return [from.filter(({ PDFId }) => !ids.has(PDFId)), [...added, ...to]];
+    });
+
+  await trackStoredWrite(fromKey, () => trackStoredWrite(toKey, write));
+
+  return decided;
+}
+
+/** 只移出同一版（id 與 `updateDate` 都相同）的文件，同 id 的其他版本留著 */
+export function removeStoredVersions(key: string, items: readonly PDF[]) {
+  const isMoved = (entry: PDF) => {
+    return items.some(({ PDFId, updateDate }) => entry.PDFId === PDFId && entry.updateDate === updateDate);
+  };
+
+  return filterStored(key, entry => !isMoved(entry));
 }
 
 /** 把搬到別份清單的文件從已存清單移出 */

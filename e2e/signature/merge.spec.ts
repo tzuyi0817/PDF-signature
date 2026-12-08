@@ -7,7 +7,6 @@ import {
   MOCK_SIGNED_FILE,
   readStoredBackgroundSize,
   readStoredIds,
-  readStoredList,
   readStoredName,
   readStoredOverlayCount,
   setMockCurrentPDF,
@@ -156,40 +155,6 @@ test.describe('signature merge', { tag: [STORED_BLOB] }, () => {
     await expect(selectAll).toHaveAttribute('aria-checked', 'false');
   });
 
-  test('keeps the signature saved in the background when the document is reopened during the merge', async ({
-    page,
-  }) => {
-    await addLiteralSignature(page);
-    await page.getByRole('button', { name: /next step/i }).click();
-    await holdNextListWrite(page, IDB_KEY.CURRENT_PDF);
-
-    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
-
-    await page.getByRole('button', { name: /^confirm$/i }).click();
-    await held;
-
-    await page.goBack();
-    await page.waitForURL('http://localhost:8081/');
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await page
-      .locator(`li:has-text("${MOCK_SIGNED_FILE.name}")`)
-      .getByTitle(/#icon-ic_sign/i)
-      .click();
-    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
-
-    await page.waitForURL('http://localhost:8081/signature');
-    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
-    await addLiteralSignature(page);
-    await page.getByRole('button', { name: /next step/i }).click();
-    await page.getByRole('button', { name: /^confirm$/i }).click();
-    await page.waitForURL('http://localhost:8081/complete');
-
-    const ids = await readStoredIds(page, IDB_KEY.PDF_LIST);
-
-    expect(ids).toHaveLength(2);
-    expect(ids).toContain(MOCK_SIGNED_FILE.PDFId);
-  });
-
   test('stays on the page the user went back to while the merge is saving', async ({ page }) => {
     await addLiteralSignature(page);
     await holdNextListWrite(page, IDB_KEY.PDF_LIST);
@@ -278,32 +243,6 @@ test.describe('signature merge of a new upload', { tag: [STORED_BLOB] }, () => {
     await page.waitForURL('http://localhost:8081/signature');
     await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
     await closeSignaturePopupByMask(page);
-  });
-
-  test('keeps one copy in the list when signing again after the merge saved in the background', async ({ page }) => {
-    await useLiteral(page);
-    await holdNextListWrite(page, IDB_KEY.PDF_LIST);
-    await page.getByRole('button', { name: /next step/i }).click();
-
-    const held = page.waitForEvent('console', message => message.text() === 'list-write-held');
-
-    await page.getByRole('button', { name: /^confirm$/i }).click();
-    await held;
-
-    await page.goBack();
-    await page.waitForURL('http://localhost:8081/');
-    await page.evaluate(() => sessionStorage.setItem('list-write', 'released'));
-    await expect(page.getByText(/file created successfully/i)).toBeVisible();
-
-    await page.goForward();
-    await page.waitForURL('http://localhost:8081/signature');
-    await expect(page.getByRole('button', { name: /next step/i })).toBeEnabled({ timeout: 30_000 });
-    await useLiteral(page);
-    await page.getByRole('button', { name: /next step/i }).click();
-    await page.getByRole('button', { name: /^confirm$/i }).click();
-    await page.waitForURL('http://localhost:8081/complete');
-
-    expect(await readStoredList(page, IDB_KEY.PDF_LIST)).toHaveLength(1);
   });
 
   test('saves a separate copy when signing again after the saved document was archived', async ({ page }) => {

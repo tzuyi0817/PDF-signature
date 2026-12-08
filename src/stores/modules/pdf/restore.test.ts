@@ -2,7 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { useFolderStore } from '../folder';
-import { createDocument, holdNextWrite, idb, setIdbValue, setupPdfStoreTest, storedIds } from './test-helpers';
+import {
+  createDocument,
+  holdNextWrite,
+  idb,
+  setIdbValue,
+  setupPdfStoreTest,
+  storedIds,
+  storedList,
+  writeFromOtherTab,
+} from './test-helpers';
 import { usePdfStore } from '.';
 import type { PDF } from '@/types/pdf';
 
@@ -82,21 +91,167 @@ describe('pdf store：從封存與垃圾桶還原', () => {
   it.each([
     ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', 'batchReductionArchive'],
     ['垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', 'batchReductionTrash'],
-  ] as const)('從%s還原時第二次寫入失敗，畫面與 IndexedDB 一致', async (_, key, listName, restore) => {
+  ] as const)('清單有同一份文件的另一版時從%s還原，以新的 id 另存，兩份都保留', async (_, key, listName, restore) => {
+    const store = usePdfStore();
+    const listed = createDocument();
+    const parked = createDocument({ name: 'signed', updateDate: 5 });
+
+    store.PDFList = [listed];
+    idb.set(IDB_KEY.PDF_LIST, [listed]);
+    store[listName] = [parked];
+    idb.set(key, [parked]);
+
+    await store[restore](new Set([parked]));
+
+    const [restored] = storedList(IDB_KEY.PDF_LIST);
+
+    expect(restored.name).toBe('signed');
+    expect(restored.PDFId).not.toBe('doc-1');
+    expect(storedList(IDB_KEY.PDF_LIST).map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
+      { PDFId: restored.PDFId, name: 'signed' },
+      { PDFId: 'doc-1', name: 'contract' },
+    ]);
+    expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual([restored.PDFId, 'doc-1']);
+    expect(store[listName]).toHaveLength(0);
+    expect(storedIds(key)).toEqual([]);
+  });
+
+  it('清單那份是較晚另外簽的版本時，還原的那份也以新的 id 保留', async () => {
+    const store = usePdfStore();
+    const listed = createDocument({ name: 'signed later', updateDate: 9 });
+    const parked = createDocument({ name: 'signed', updateDate: 5 });
+
+    store.PDFList = [listed];
+    idb.set(IDB_KEY.PDF_LIST, [listed]);
+    store.trashList = [parked];
+    idb.set(IDB_KEY.TRASH_LIST, [parked]);
+
+    await store.batchReductionTrash(new Set([parked]));
+
+    expect(storedList(IDB_KEY.PDF_LIST).map(({ name }) => name)).toEqual(['signed', 'signed later']);
+    expect(store.PDFList.map(({ name }) => name)).toEqual(['signed', 'signed later']);
+    expect(storedIds(IDB_KEY.TRASH_LIST)).toEqual([]);
+  });
+
+  it('還原途中把清單裡同一份文件的另一版封存，兩版都保留', async () => {
+    const store = usePdfStore();
+    const listed = createDocument({ name: 'listed', updateDate: 5 });
+    const parked = createDocument({ name: 'parked', updateDate: 9 });
+
+    store.PDFList = [listed];
+    idb.set(IDB_KEY.PDF_LIST, [listed]);
+    store.archiveList = [parked];
+    idb.set(IDB_KEY.ARCHIVE_LIST, [parked]);
+
+    const held = holdNextWrite();
+    const restoring = store.batchReductionArchive(new Set([parked]));
+
+    await vi.waitFor(() => expect(held.release).toBeDefined());
+
+    const archiving = store.batchAddArchive(store.documentsOf(new Set(['doc-1']), 'file'));
+
+    held.release?.();
+    await Promise.all([restoring, archiving]);
+
+    expect(storedList(IDB_KEY.PDF_LIST).map(({ name }) => name)).toEqual(['parked']);
+    expect(storedList(IDB_KEY.ARCHIVE_LIST).map(({ name }) => name)).toEqual(['listed']);
+    expect(store.PDFList.map(({ name }) => name)).toEqual(['parked']);
+    expect(store.archiveList.map(({ name }) => name)).toEqual(['listed']);
+  });
+
+  it('以重讀前的舊參照還原時，依重讀後的那版判斷', async () => {
+    const store = usePdfStore();
+    const listed = createDocument();
+    const stale = createDocument();
+
+    store.PDFList = [listed];
+    idb.set(IDB_KEY.PDF_LIST, [listed]);
+    store.archiveList = [stale];
+    writeFromOtherTab(IDB_KEY.ARCHIVE_LIST, () => [createDocument({ name: 'signed', updateDate: 5 })]);
+    await store.reloadList(IDB_KEY.ARCHIVE_LIST);
+
+    await store.batchReductionArchive(new Set([stale]));
+
+    expect(storedList(IDB_KEY.PDF_LIST).map(({ name }) => name)).toEqual(['signed', 'contract']);
+    expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual([]);
+  });
+
+  it.each([
+    ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', 'batchReductionArchive'],
+    ['垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', 'batchReductionTrash'],
+  ] as const)('清單有另一版、從%s還原時清單寫入失敗，兩邊都不變', async (_, key, listName, restore) => {
+    const store = usePdfStore();
+    const listed = createDocument();
+    const parked = createDocument({ name: 'signed', updateDate: 5 });
+
+    store.PDFList = [listed];
+    idb.set(IDB_KEY.PDF_LIST, [listed]);
+    store[listName] = [parked];
+    idb.set(key, [parked]);
+    setIdbValue.mockRejectedValueOnce(new Error('QuotaExceededError'));
+
+    await expect(store[restore](new Set([parked]))).rejects.toThrow('QuotaExceededError');
+
+    expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'contract' }]);
+    expect(storedList(IDB_KEY.PDF_LIST).map(({ name }) => name)).toEqual(['contract']);
+    expect(store[listName].map(({ name }) => name)).toEqual(['signed']);
+    expect(storedIds(key)).toEqual(['doc-1']);
+  });
+
+  it.each([
+    ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', 'batchReductionArchive'],
+    ['垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', 'batchReductionTrash'],
+  ] as const)(
+    '其他分頁已把同一份文件的另一版存進檔案清單時，從%s還原的那份以新的 id 保留',
+    async (_, key, listName, restore) => {
+      const store = usePdfStore();
+      const document = createDocument();
+
+      store[listName] = [document];
+      idb.set(key, [document]);
+      writeFromOtherTab(IDB_KEY.PDF_LIST, () => [createDocument({ name: 'other tab', updateDate: 5 })]);
+
+      await store[restore](new Set([document]));
+
+      const [restored] = storedList(IDB_KEY.PDF_LIST);
+
+      expect(storedList(IDB_KEY.PDF_LIST).map(({ name }) => name)).toEqual(['contract', 'other tab']);
+      expect(restored.PDFId).not.toBe('doc-1');
+      expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual([restored.PDFId]);
+      expect(storedIds(key)).toEqual([]);
+      expect(store[listName]).toHaveLength(0);
+    },
+  );
+
+  it('其他分頁已把開啟時那一版存進檔案清單時，還原只移出停放的那份', async () => {
+    const store = usePdfStore();
+    const document = createDocument();
+
+    store.archiveList = [document];
+    idb.set(IDB_KEY.ARCHIVE_LIST, [document]);
+    writeFromOtherTab(IDB_KEY.PDF_LIST, () => [createDocument()]);
+
+    await store.batchReductionArchive(new Set([document]));
+
+    expect(storedIds(IDB_KEY.PDF_LIST)).toEqual(['doc-1']);
+    expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+    expect(storedIds(IDB_KEY.ARCHIVE_LIST)).toEqual([]);
+  });
+
+  it.each([
+    ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList', 'batchReductionArchive'],
+    ['垃圾桶', IDB_KEY.TRASH_LIST, 'trashList', 'batchReductionTrash'],
+  ] as const)('其他分頁已把那份移出%s時，還原不會把它寫回檔案清單', async (_, key, listName, restore) => {
     const store = usePdfStore();
     const document = createDocument();
 
     store[listName] = [document];
-    idb.set(key, [document]);
-    setIdbValue
-      .mockImplementationOnce((storeKey, value) => Promise.resolve(void idb.set(storeKey, value)))
-      .mockRejectedValueOnce(new Error('QuotaExceededError'));
+    idb.set(key, []);
 
-    await expect(store[restore](new Set([document]))).rejects.toThrow('QuotaExceededError');
+    await expect(store[restore](new Set([document]))).rejects.toThrow();
 
-    expect(store[listName].map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
-    expect(storedIds(key)).toEqual(['doc-1']);
-    expect(store.PDFList.map(({ PDFId }) => PDFId)).toEqual(['doc-1']);
+    expect(storedIds(IDB_KEY.PDF_LIST)).toBeUndefined();
+    expect(store.PDFList).toHaveLength(0);
   });
 
   it.each([
@@ -165,14 +320,12 @@ describe('pdf store：從封存與垃圾桶還原', () => {
 
     store.archiveList = [document];
     idb.set(IDB_KEY.ARCHIVE_LIST, [document]);
-    setIdbValue
-      .mockImplementationOnce((storeKey, value) => Promise.resolve(void idb.set(storeKey, value)))
-      .mockImplementationOnce(
-        () =>
-          new Promise<undefined>((_, reject) => {
-            failArchiveWrite = () => reject(new Error('QuotaExceededError'));
-          }),
-      );
+    setIdbValue.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((_, reject) => {
+          failArchiveWrite = () => reject(new Error('QuotaExceededError'));
+        }),
+    );
 
     const restoring = store.batchReductionArchive(new Set([document]));
 
