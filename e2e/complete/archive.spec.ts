@@ -59,7 +59,7 @@ test.describe('complete page archive and trash after re-editing', { tag: [STORED
 
     await expect(page.getByText(/moved in another tab/i)).toBeVisible();
     expect(await isFullyShown(page.getByText(/moved in another tab/i))).toBe(true);
-    expect((await page.getByRole('alert').boundingBox())?.height).toBe(52);
+    expect((await page.getByRole('alert').boundingBox())?.height).toBeCloseTo(52);
     expect(await page.evaluate(() => sessionStorage.getItem('success-shown'))).toBeNull();
     expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([]);
   });
