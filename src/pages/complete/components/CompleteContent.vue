@@ -7,16 +7,21 @@ import { useWarnPopup } from '@/hooks/use-warn-popup';
 import { useConfigStore, usePdfStore } from '@/stores';
 import { toStoredDocument } from '@/utils/pdf-document';
 import CompletePreview from './CompletePreview.vue';
+import type { PDF } from '@/types/pdf';
 
 type WarnType = 'archive' | 'trash';
 
 const warnType = ref<WarnType>('archive');
 const iShowEncryptPopup = ref(false);
+const isSubmitting = ref(false);
 const previewRoot = useTemplateRef('previewRoot');
 const { currentPDF } = storeToRefs(usePdfStore());
 const { t } = useI18n();
 const { isShowWarnPopup, Popup, goPage, toggleWarnPopup } = useWarnPopup();
 const SignEncryption = defineAsyncComponent(() => import('@/components/biz/sign-encryption/src/index.vue'));
+let archived: PDF | undefined;
+let isUnmounted = false;
+
 const warnContent = computed(() => {
   const contentMap = {
     archive: 'prompt.sure_archive_file',
@@ -30,20 +35,31 @@ function openWarnPopup(type: WarnType) {
   toggleWarnPopup(true);
 }
 
-function warnConfirm() {
+async function warnConfirm() {
+  if (isSubmitting.value) return;
+
   const { addArchive, addTrash } = usePdfStore();
   const isArchive = warnType.value === 'archive';
-  const file = toStoredDocument(currentPDF.value);
+  const file = archived ?? toStoredDocument(currentPDF.value);
 
-  if (isArchive) {
-    addArchive(file);
-  } else {
-    addTrash(file);
+  if (isArchive) archived = file;
+
+  isSubmitting.value = true;
+
+  const isMoved = await (isArchive ? addArchive(file) : addTrash(file)).finally(() => {
+    isSubmitting.value = false;
+    toggleWarnPopup(false);
+  });
+
+  if (!isMoved) {
+    showToast({ message: t('prompt.file_moved_elsewhere'), type: 'error' });
+    return;
   }
-  showToast(t(isArchive ? 'prompt.file_archived_success' : 'prompt.file_delete_success'));
-  toggleWarnPopup(false);
 
-  if (isArchive) return;
+  showToast(t(isArchive ? 'prompt.file_archived_success' : 'prompt.file_delete_success'));
+
+  if (isArchive || isUnmounted) return;
+
   goPage('home');
 }
 
@@ -53,6 +69,7 @@ function toggleEncryptPopup(isShow: boolean) {
 
 onBeforeMount(() => useConfigStore().updateFilePassword(''));
 onBeforeUnmount(() => {
+  isUnmounted = true;
   usePdfStore().clearCurrentPDF();
 });
 </script>
@@ -117,14 +134,24 @@ onBeforeUnmount(() => {
       <div class="flex justify-between lg:justify-evenly">
         <button
           class="btn btn-base"
+          :disabled="isSubmitting"
           @click="toggleWarnPopup(false)"
         >
           {{ $t('not_yet') }}
         </button>
+
         <button
           class="btn btn-primary"
+          :disabled="isSubmitting"
+          :aria-busy="isSubmitting"
           @click="warnConfirm"
         >
+          <span
+            v-if="isSubmitting"
+            class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+            aria-hidden="true"
+          ></span>
+
           {{ $t('confirm') }}
         </button>
       </div>

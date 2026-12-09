@@ -1,7 +1,7 @@
 import { ref, toRaw } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
 import { getIdb, setIdb } from '@/utils/idb';
-import { useFolderStore } from '../folder';
+import { useFolderStore } from '../../folder';
 import type { PDF, SignResult } from '@/types/pdf';
 
 function createEmptyPDF(): PDF {

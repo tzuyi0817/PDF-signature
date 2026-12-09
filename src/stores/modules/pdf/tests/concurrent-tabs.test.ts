@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { createDocument, setupPdfStoreTest, storedIds, storedList, writeFromOtherTab } from './test-helpers';
-import { usePdfStore } from '.';
+import { createDocument, setupPdfStoreTest, storedIds, storedList, writeFromOtherTab } from '@/stores/test-helpers';
+import { usePdfStore } from '..';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 describe('pdf store：另一個分頁同時寫入', () => {
   setupPdfStoreTest();

@@ -69,6 +69,7 @@
     "file_delete_success": "Dosya başarıyla silindi",
     "file_download_failed": "Dosya indirme başarısız oldu",
     "file_format_not_match": "Dosya formatı uyuşmuyor",
+    "file_moved_elsewhere": "Bu dosya başka bir sekmede taşındı. Ana sayfadaki Arşivlenmiş Dosyalar veya Çöp Kutusu'nu kontrol edin",
     "file_size_exceed": "Dosya boyutu 20MB'yi aşıyor",
     "file_upload_failed": "Dosya yükleme başarısız oldu",
     "file_upload_success": "Dosya başarıyla yüklendi",

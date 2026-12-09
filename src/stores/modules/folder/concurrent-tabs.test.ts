@@ -1,12 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
+import { idb, readStoredList } from '@/stores/test-helpers';
 import { isObject, isString } from '@/utils/check-type';
-import { idb, readStoredList } from '../pdf/test-helpers';
 import { useFolderStore } from '.';
 import type { Folder } from '@/types/folder';
 
-vi.mock('idb-keyval', async () => (await import('../pdf/test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 function folder(folderId: string, parentId: string | null = null): Folder {
   return { folderId, name: folderId, parentId, createDate: 0, updateDate: 0 };

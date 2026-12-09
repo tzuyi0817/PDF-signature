@@ -69,6 +69,7 @@
     "file_delete_success": "Tiedosto poistettu onnistuneesti",
     "file_download_failed": "Tiedoston lataaminen laitteelle epäonnistui",
     "file_format_not_match": "Tiedostomuoto ei vastaa",
+    "file_moved_elsewhere": "Tämä tiedosto siirrettiin toisessa välilehdessä. Tarkista Arkistoidut tiedostot tai Roskakori etusivulta",
     "file_size_exceed": "Tiedoston koko ylittää 20MB",
     "file_upload_failed": "Tiedoston lataaminen epäonnistui",
     "file_upload_success": "Tiedosto ladattu onnistuneesti",

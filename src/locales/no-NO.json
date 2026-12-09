@@ -69,6 +69,7 @@
     "file_delete_success": "Fil slettet vellykket",
     "file_download_failed": "Nedlasting av fil mislyktes",
     "file_format_not_match": "Filformatet stemmer ikke",
+    "file_moved_elsewhere": "Denne filen ble flyttet i en annen fane. Sjekk Arkiverte filer eller Papirkurv på hjemmesiden",
     "file_size_exceed": "Filstørrelsen overstiger 20 MB",
     "file_upload_failed": "Opplasting av fil mislyktes",
     "file_upload_success": "Fil lastet opp vellykket",

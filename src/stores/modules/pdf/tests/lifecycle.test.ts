@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
+import { createDocument, createOriginal, createOverlay, idb, setupPdfStoreTest } from '@/stores/test-helpers';
 import { hasOriginalPDF } from '@/utils/pdf-document';
-import { createDocument, createOriginal, createOverlay, idb, setupPdfStoreTest } from './test-helpers';
-import { usePdfStore } from '.';
+import { usePdfStore } from '..';
 import type { PDF } from '@/types/pdf';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 const DAY = 24 * 60 * 60 * 1000;
 

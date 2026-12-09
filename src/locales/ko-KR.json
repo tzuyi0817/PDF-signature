@@ -69,6 +69,7 @@
     "file_delete_success": "파일 삭제 성공",
     "file_download_failed": "파일 다운로드 실패",
     "file_format_not_match": "파일 형식이 일치하지 않습니다",
+    "file_moved_elsewhere": "이 파일은 다른 탭에서 이동되었습니다. 홈에서 보관된 파일 또는 휴지통을 확인해주세요",
     "file_size_exceed": "파일 크기가 20MB를 초과합니다",
     "file_upload_failed": "파일 업로드 실패",
     "file_upload_success": "파일 업로드 성공",

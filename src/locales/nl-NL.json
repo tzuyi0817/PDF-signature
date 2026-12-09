@@ -69,6 +69,7 @@
     "file_delete_success": "Bestand succesvol verwijderd",
     "file_download_failed": "Downloaden van bestand mislukt",
     "file_format_not_match": "Bestandsindeling komt niet overeen",
+    "file_moved_elsewhere": "Dit bestand is in een ander tabblad verplaatst. Controleer Gearchiveerde bestanden of de Prullenbak op de startpagina",
     "file_size_exceed": "Bestandsgrootte overschrijdt 20 MB",
     "file_upload_failed": "Uploaden van bestand mislukt",
     "file_upload_success": "Bestand succesvol geüpload",

@@ -69,6 +69,7 @@
     "file_delete_success": "Datei erfolgreich gelöscht",
     "file_download_failed": "Datei-Download fehlgeschlagen",
     "file_format_not_match": "Dateiformat stimmt nicht überein",
+    "file_moved_elsewhere": "Diese Datei wurde in einem anderen Tab verschoben. Bitte prüfen Sie Archivierte Dateien oder den Papierkorb auf der Startseite",
     "file_size_exceed": "Dateigröße überschreitet 20MB",
     "file_upload_failed": "Datei-Upload fehlgeschlagen",
     "file_upload_success": "Datei erfolgreich hochgeladen",

@@ -69,6 +69,7 @@
     "file_delete_success": "文件删除成功",
     "file_download_failed": "文件下载失败",
     "file_format_not_match": "文件格式不匹配",
+    "file_moved_elsewhere": "此文件已在其他标签页中移动，请到首页的已归档文件或垃圾箱确认",
     "file_size_exceed": "文件大小超过 20MB",
     "file_upload_failed": "文件上传失败",
     "file_upload_success": "文件上传成功",

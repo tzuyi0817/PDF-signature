@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDB_KEY } from '@/constants/idb';
-import { useFolderStore } from '../folder';
 import {
   createDocument,
   holdNextWrite,
@@ -10,10 +9,11 @@ import {
   storedIds,
   storedList,
   writeFromOtherTab,
-} from './test-helpers';
-import { usePdfStore } from '.';
+} from '@/stores/test-helpers';
+import { usePdfStore } from '..';
+import { useFolderStore } from '../../folder';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 const SOURCES = [
   ['封存', IDB_KEY.ARCHIVE_LIST, 'archiveList'],
@@ -294,6 +294,37 @@ describe('pdf store：存回簽署期間被封存或丟進垃圾桶的文件', (
       expect(store[listName].map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([
         { PDFId: moved.PDFId, name: 'signed' },
       ]);
+    });
+
+    it.each([
+      ['封存', (store: ReturnType<typeof usePdfStore>) => store.addArchive(store.PDFList[0])],
+      ['丟進垃圾桶', (store: ReturnType<typeof usePdfStore>) => store.addTrash(store.PDFList[0], 'file')],
+    ] as const)('文件%s的寫入期間存回、那筆寫入失敗時，檔案清單只留簽好的那份', async (_, move) => {
+      const store = usePdfStore();
+      const document = createDocument();
+
+      store.PDFList = [document];
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+
+      const moveWrite = holdNextWriteThenFail();
+      const moving = move(store);
+
+      await vi.waitFor(() => expect(moveWrite.fail).toBeDefined());
+      idb.set(IDB_KEY.PDF_LIST, [document]);
+      idb.delete(IDB_KEY.ARCHIVE_LIST);
+      idb.delete(IDB_KEY.TRASH_LIST);
+
+      const saveWrite = holdNextWrite();
+      const saving = store.updatePDF(createDocument({ name: 'signed', updateDate: 5 }), 1);
+
+      await vi.waitFor(() => expect(saveWrite.release).toBeDefined());
+      moveWrite.fail?.();
+      await expect(moving).rejects.toThrow('QuotaExceededError');
+      saveWrite.release?.();
+      await saving;
+
+      expect(store.PDFList.map(({ PDFId, name }) => ({ PDFId, name }))).toEqual([{ PDFId: 'doc-1', name: 'signed' }]);
+      expect(storedList(IDB_KEY.PDF_LIST).map(({ name }) => name)).toEqual(['signed']);
     });
 
     it('還原封存那份不會生效，之後寫入失敗時文件仍留在封存', async () => {

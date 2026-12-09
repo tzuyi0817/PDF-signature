@@ -69,6 +69,7 @@
     "file_delete_success": "ファイルの削除に成功しました",
     "file_download_failed": "ファイルのダウンロードに失敗しました",
     "file_format_not_match": "ファイル形式が一致しません",
+    "file_moved_elsewhere": "このファイルは別のタブで移動されました。ホームページのアーカイブされたファイルまたはゴミ箱を確認してください",
     "file_size_exceed": "ファイルサイズが20MBを超えています",
     "file_upload_failed": "ファイルのアップロードに失敗しました",
     "file_upload_success": "ファイルのアップロードに成功しました",

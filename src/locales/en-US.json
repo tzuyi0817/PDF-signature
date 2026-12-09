@@ -69,6 +69,7 @@
     "file_delete_success": "File deleted successfully",
     "file_download_failed": "File download failed",
     "file_format_not_match": "File format does not match",
+    "file_moved_elsewhere": "This file was moved in another tab. Check Archived Files or Trash Bin on the home page",
     "file_size_exceed": "File size exceeds 20MB",
     "file_upload_failed": "File upload failed",
     "file_upload_success": "File uploaded successfully",

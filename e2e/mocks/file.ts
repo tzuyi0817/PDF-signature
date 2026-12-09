@@ -289,6 +289,26 @@ export async function setStoredUpdateDate(page: Page, key: string, id: string, u
   );
 }
 
+/** 把 IndexedDB 中一份文件從一份清單搬到另一份，模擬另一個分頁搬走了它 */
+export async function moveStoredDocument(page: Page, id: string, fromKey: string, toKey: string) {
+  await page.addScriptTag({ content: String(importModule) });
+
+  return page.evaluate(
+    async ([PDFId, from, to]) => {
+      const { getIdb, setIdb } = await importModule<IdbModule>('/src/utils/idb/index.ts');
+      const source = (await getIdb<PDF[]>(from)) ?? [];
+      const moved = source.filter(document => document.PDFId === PDFId);
+
+      await setIdb(
+        from,
+        source.filter(document => document.PDFId !== PDFId),
+      );
+      await setIdb(to, [...moved, ...((await getIdb<PDF[]>(to)) ?? [])]);
+    },
+    [id, fromKey, toKey] as const,
+  );
+}
+
 /** 在頁面內把清單中的一份文件封存，模擬使用者在首頁按封存 */
 export async function archiveMockFile(page: Page, id: string) {
   await page.addScriptTag({ content: String(importModule) });

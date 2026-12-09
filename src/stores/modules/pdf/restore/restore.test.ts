@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import { IDB_KEY } from '@/constants/idb';
-import { useFolderStore } from '../folder';
 import {
   createDocument,
   holdNextWrite,
@@ -11,11 +10,12 @@ import {
   storedIds,
   storedList,
   writeFromOtherTab,
-} from './test-helpers';
-import { usePdfStore } from '.';
+} from '@/stores/test-helpers';
+import { usePdfStore } from '..';
+import { useFolderStore } from '../../folder';
 import type { PDF } from '@/types/pdf';
 
-vi.mock('idb-keyval', async () => (await import('./test-helpers')).idbKeyvalMock);
+vi.mock('idb-keyval', async () => (await import('@/stores/test-helpers')).idbKeyvalMock);
 
 describe('pdf store：從封存與垃圾桶還原', () => {
   setupPdfStoreTest();

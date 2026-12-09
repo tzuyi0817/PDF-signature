@@ -69,6 +69,7 @@
     "file_delete_success": "Suppression du fichier réussie",
     "file_download_failed": "Échec de l’enregistrement du fichier",
     "file_format_not_match": "Le format du fichier ne correspond pas",
+    "file_moved_elsewhere": "Ce fichier a été déplacé dans un autre onglet. Vérifiez les Fichiers archivés ou la Corbeille sur la page d'accueil",
     "file_size_exceed": "La taille du fichier dépasse 20 Mo",
     "file_upload_failed": "Échec du téléchargement du fichier",
     "file_upload_success": "Téléchargement du fichier réussi",
