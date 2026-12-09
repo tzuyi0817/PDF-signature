@@ -10,6 +10,6 @@ export default {
       propList: ['*'],
       selectorBlackList: ['norem'],
     }),
-    ...(process.env.NODE_ENV === 'production' ? [cssnano({ preset: 'default' })] : []),
+    ...(process.env.NODE_ENV === 'production' ? [cssnano()] : []),
   ],
 };
