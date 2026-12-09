@@ -16,10 +16,15 @@ jobs:
       test: pnpm test
 
   e2e-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+
     uses: tzuyi0817/workflows/.github/workflows/test.yml@v1
     with:
-      install-other-deps: pnpm exec playwright install --with-deps
-      test: pnpm test:ci-e2e
+      install-other-deps: pnpm exec playwright install --with-deps ${{ matrix.browser }}
+      test: pnpm test:ci-e2e --project=${{ matrix.browser }}
 
   deploy:
     needs: [unit-test, e2e-test]
