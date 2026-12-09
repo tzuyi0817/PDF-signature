@@ -250,8 +250,8 @@ importers:
         specifier: ^0.9.1
         version: 0.9.1(typescript@6.0.3)(vue@3.5.47(typescript@6.0.3))
       cssnano:
-        specifier: ^9.9.0
-        version: 9.9.0(postcss@8.5.34)
+        specifier: ^10.0.2
+        version: 10.0.2(postcss@8.5.34)
       eslint:
         specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
@@ -843,8 +843,9 @@ packages:
     peerDependencies:
       html-entities: '>=2.3.2'
 
-  '@colordx/core@7.3.0':
-    resolution: {integrity: sha512-LVzTTPhX7wpy7TkGjouA9zbbCBIw92RGm7ZQqSKFE0oYE3sMx2FGXz90eVpgw7k/+wrrY+qJ86nHXifZWMS5jA==}
+  '@colordx/core@7.5.0':
+    resolution: {integrity: sha512-RikRlLV2j5QR6Jj5NrJn/CxqZzuWgfya/OuDLng7ZG/ZYQ73drvDGjE0ad8oNk/02/E3W8kQv0hL5LjIK2H0/g==}
+    engines: {node: '>=18'}
 
   '@commitlint/cli@21.3.0':
     resolution: {integrity: sha512-64hJOwbVJJHG22QtHtJyyvksh9cvNN8fS6LhazEayjaR0vY20uug9RL5wMqyA7FV5sqfXC5PunyPMsxHqATRPA==}
@@ -2977,9 +2978,6 @@ packages:
   camel-case@4.1.2:
     resolution: {integrity: sha512-gxGWBrTT1JuMx6R+o5PTXMmUnhnVzLQ9SNutD4YqKtI6ap897t3tKECYla6gCWEkplXnlNybEkZg9GEGxKFCgw==}
 
-  caniuse-api@4.0.0:
-    resolution: {integrity: sha512-B0hQ1OLyJuHTQSOWXvwibWqM6DCoqJdvBA6X1S/53bd4XU7LJ1yurIPlrsouol3mw1jh9pGI4ivubSpmJeIqCA==}
-
   caniuse-lite@1.0.30001832:
     resolution: {integrity: sha512-0KbDOsXFf/+Ix/qEevRwpAiXFlsOzDcLU0dJsM9uc8G4q+6lzuJ60mz0qZoRPmdXD4lrd6Vl5iC1fn1zw8Qgvw==}
 
@@ -3178,11 +3176,11 @@ packages:
   cssdb@8.12.1:
     resolution: {integrity: sha512-PEs3M37NKHUDIyMHRv82LYKHudUhBSyDbK83yfZwtwxGauKuvE4Lvaf3e2IDu00PS91pX/QH37hEaTfZufFo5g==}
 
-  cssnano@9.9.0:
-    resolution: {integrity: sha512-JS914Th2NRk2979JHJvbE3UjPtLmyXtPnr23NNul9BOQwEt9r/A2aM1STrKtKHAPc3XRaUDwMoqkXnjEpgHkAw==}
+  cssnano@10.0.2:
+    resolution: {integrity: sha512-Vim337oR3Yj2bquHoyG1+lF2NRHsyFgqb3F7CwCEq6K6KJTCG/mtJyV462IZa8EoRe6ALqfVHLYskUjDwppA2A==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0}
     peerDependencies:
-      postcss: ^8.5.29
+      postcss: ^8.5.34
 
   csso@4.2.0:
     resolution: {integrity: sha512-wvlcdIbf6pwKEk7vHj8/Bkc0B4ylXZruLvOgs9doS5eOsOpuodOV2zJChSpkp+pRpYQLQMeF04nr3Z68Sta9jA==}
@@ -5128,11 +5126,11 @@ packages:
     peerDependencies:
       postcss: ^8.4
 
-  postcss-calc@11.2.3:
-    resolution: {integrity: sha512-pFW3MR2a4W7uHcSGUiyQGGXZWHon83ljbNwnUJ1mRKublWQbv+3o9NiqhlV4TJfNby+U+zLY2OgiywzhA5eFqw==}
+  postcss-calc@11.3.0:
+    resolution: {integrity: sha512-DjOpy9au57PK8MXPrjDbGIVjO6VN4CGy4ADzPGi1vEJ0XOpJ/MxoCB5FRgQ3Hnv58oobpBZtERS/qwQVT3WPWQ==}
     engines: {node: ^22.22.3 || ^24.15 || >=26.0}
     peerDependencies:
-      postcss: ^8.5.29
+      postcss: ^8.5.30
 
   postcss-clamp@4.1.0:
     resolution: {integrity: sha512-ry4b1Llo/9zz+PKC+030KUnPITTJAHeOwjfAyyB60eT0AorGLdzp52s31OsPRHRf8NchkgFoG2y6fCfn1IV1Ow==}
@@ -7163,7 +7161,7 @@ snapshots:
       node-html-better-parser: 1.5.9
       tslib: 2.8.1
 
-  '@colordx/core@7.3.0': {}
+  '@colordx/core@7.5.0': {}
 
   '@commitlint/cli@21.3.0(conventional-commits-parser@7.1.0)(typescript@6.0.3)':
     dependencies:
@@ -9148,11 +9146,6 @@ snapshots:
       pascal-case: 3.1.2
       tslib: 2.8.1
 
-  caniuse-api@4.0.0:
-    dependencies:
-      browserslist: 4.29.6
-      caniuse-lite: 1.0.30001832
-
   caniuse-lite@1.0.30001832: {}
 
   canvas@3.2.3:
@@ -9347,14 +9340,14 @@ snapshots:
 
   cssdb@8.12.1: {}
 
-  cssnano@9.9.0(postcss@8.5.34):
+  cssnano@10.0.2(postcss@8.5.34):
     dependencies:
-      '@colordx/core': 7.3.0
+      '@colordx/core': 7.5.0
       '@csstools/css-tokenizer': 4.0.3
       browserslist: 4.29.6
-      caniuse-api: 4.0.0
+      caniuse-lite: 1.0.30001832
       postcss: 8.5.34
-      postcss-calc: 11.2.3(postcss@8.5.34)
+      postcss-calc: 11.3.0(postcss@8.5.34)
 
   csso@4.2.0:
     dependencies:
@@ -11737,7 +11730,7 @@ snapshots:
       postcss: 8.5.34
       postcss-selector-parser: 7.2.1
 
-  postcss-calc@11.2.3(postcss@8.5.34):
+  postcss-calc@11.3.0(postcss@8.5.34):
     dependencies:
       '@csstools/css-tokenizer': 4.0.3
       postcss: 8.5.34
