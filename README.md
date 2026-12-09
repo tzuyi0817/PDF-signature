@@ -46,6 +46,7 @@ Signatures, text, and images are stored in `localStorage` for reuse.
 - Dark and light mode theme switching
 - Organize files with folders (create, rename, delete, move)
 - Drag and drop to move files and folders (single or batch)
+- Signatures are overlaid on the original PDF, keeping its text and quality intact
 
 ## Development
 
@@ -59,7 +60,7 @@ Clone this repository and install dependencies by running `pnpm`(Node.js version
 
 - Frontend: vue3, typescript, tailwindcss, pinia
 - Environment construction: vite, eslint, oxfmt
-- PDF Handling: jspdf
+- PDF Handling: @cantoo/pdf-lib, jspdf
 - Signature Drawing: [@component-hook/pdf-canvas](https://github.com/tzuyi0817/component-hook/tree/master/packages/pdf-canvas#readme)
 - Compress image: browser-image-compression
 - Internationalization: vue-i18n

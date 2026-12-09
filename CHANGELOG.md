@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.9.0](https://github.com/tzuyi0817/PDF-signature/compare/v0.8.0...v0.9.0) (2026-12-09)
+
+### Features
+
+- overlay signatures on the original PDF when exporting, falling back to a raster export ([866ca10](https://github.com/tzuyi0817/PDF-signature/commit/866ca101ec3e14fd58ca5ef60ee3ca66d05f0606))
+- keep the original PDF and store per-page signature overlays with a thumbnail ([06f3a20](https://github.com/tzuyi0817/PDF-signature/commit/06f3a203cc3e5228713c54fbace8d875216cb6ac))
+- keep existing overlays fixed and add new signatures as a layer when re-editing ([660d9e9](https://github.com/tzuyi0817/PDF-signature/commit/660d9e9b7092dbc1da780179706d755088094cd6))
+- export image originals as a single-page PDF and drop stale encryption from protected sources ([6609932](https://github.com/tzuyi0817/PDF-signature/commit/6609932b349a053284f4c23879682bf63bf71faa))
+- render the complete-page preview from the original PDF with overlays on top ([069243d](https://github.com/tzuyi0817/PDF-signature/commit/069243d2ce01f01fad4117f431e91142b7e85a7f))
+- read the stored first-page thumbnail in the file list ([215645d](https://github.com/tzuyi0817/PDF-signature/commit/215645d49c922948d050ef64d260a7c29a528962))
+
+### Bug Fixes
+
+- detecting `requestIdleCallback` support in Safari ([7262438](https://github.com/tzuyi0817/PDF-signature/commit/72624386c876b894a391b5a61fc6e923546d7fd8))
+- harden re-editing, export and storage of signed documents ([4f6817f](https://github.com/tzuyi0817/PDF-signature/commit/4f6817f09701c35ff6b78622cb1dbd5b45a09894))
+- keep memory and IndexedDB in sync when a document write fails ([24cb51d](https://github.com/tzuyi0817/PDF-signature/commit/24cb51dc7400f8477a27acf19940a7533f998249))
+- roll back unsaved merges, guard renames and restores against failed writes ([d13caeb](https://github.com/tzuyi0817/PDF-signature/commit/d13caeb3bc9ffed9a6b8e9fae0eb0988bf38ccc9))
+- keep the newest copy when moving or loading duplicate documents ([cae155d](https://github.com/tzuyi0817/PDF-signature/commit/cae155df2227c9b7b3da2b702272e32f4dbfbf3d))
+- keep the newer copy when saving a document opened from an outdated version ([05ffd73](https://github.com/tzuyi0817/PDF-signature/commit/05ffd732eb35be0395e20f295769ffcf25e1c5c6))
+- track home selection by id, allow clearing it during restores, and mark disabled checkboxes ([71abe88](https://github.com/tzuyi0817/PDF-signature/commit/71abe88609ec1624c3adcf318d216a10de3c4034))
+- derive home selection state from the batch ([4a93499](https://github.com/tzuyi0817/PDF-signature/commit/4a93499cb442b84ec784b0cf99e92bf142935238))
+- keep other tabs' writes when saving the document lists ([dfb15c9](https://github.com/tzuyi0817/PDF-signature/commit/dfb15c9e69fb5944702be785bf1dcecc207e4b00))
+- move a document signed while archived or trashed back to the file list ([533610b](https://github.com/tzuyi0817/PDF-signature/commit/533610b869b08911febaca2ff88671a7a7f242ed))
+- keep the selection right when a move only partly succeeds ([18d1e80](https://github.com/tzuyi0817/PDF-signature/commit/18d1e80375fb4f9bb381025c9f7fb2c57d37ceb0))
+- move documents between lists in a single transaction ([6a3e611](https://github.com/tzuyi0817/PDF-signature/commit/6a3e611653c86dc272e94fb5e1f38d383611e5c6))
+
 ## [0.8.0](https://github.com/tzuyi0817/PDF-signature/compare/v0.7.0...v0.8.0) (2026-07-11)
 
 ### Features
