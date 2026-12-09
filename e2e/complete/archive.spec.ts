@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { IDB_KEY } from '@/constants/idb';
 import {
   archiveMockFile,
@@ -58,8 +58,21 @@ test.describe('complete page archive and trash after re-editing', { tag: [STORED
     await page.getByRole('button', { name: /confirm/i }).click();
 
     await expect(page.getByText(/moved in another tab/i)).toBeVisible();
+    expect(await isFullyShown(page.getByText(/moved in another tab/i))).toBe(true);
+    expect((await page.getByRole('alert').boundingBox())?.height).toBe(52);
     expect(await page.evaluate(() => sessionStorage.getItem('success-shown'))).toBeNull();
     expect(await readStoredIds(page, IDB_KEY.ARCHIVE_LIST)).toEqual([]);
+  });
+
+  test('the moved-elsewhere error is shown in full on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await createMockSignedFile(page);
+    await moveStoredDocument(page, MOCK_SIGNED_FILE.PDFId, IDB_KEY.PDF_LIST, IDB_KEY.TRASH_LIST);
+    await page.getByTitle('#icon-ic_archive', { exact: true }).click();
+    await page.getByRole('button', { name: /confirm/i }).click();
+
+    await expect(page.getByText(/moved in another tab/i)).toBeVisible();
+    expect(await isFullyShown(page.getByText(/moved in another tab/i))).toBe(true);
   });
 
   test('trash does not pull the user back home after leaving the page during the write', async ({ page }) => {
@@ -113,8 +126,15 @@ test.describe('complete page archive and trash after re-editing', { tag: [STORED
       await page.getByRole('button', { name: /confirm/i }).click();
 
       await expect(page.getByRole('paragraph').filter({ hasText: /unknown error occurred/i })).toBeVisible();
+      expect(await isFullyShown(page.getByRole('paragraph').filter({ hasText: /unknown error occurred/i }))).toBe(true);
       await expect(page).toHaveURL(/\/complete$/);
       expect(await page.evaluate(() => sessionStorage.getItem('success-shown'))).toBeNull();
     });
   }
 });
+
+function isFullyShown(text: Locator) {
+  return text.evaluate(element => {
+    return element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight;
+  });
+}

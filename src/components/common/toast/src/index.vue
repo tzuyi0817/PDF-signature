@@ -123,13 +123,13 @@ defineExpose({ close, offsetBottom });
     role="alert"
     @transitionend="onTransitionEnd"
   >
-    <p class="highlight w-fit truncate text-white">
+    <p class="highlight w-fit py-1 text-white">
       {{ message }}
     </p>
 
     <img
       src="@/assets/icon/ic_close_s_white.svg"
-      class="h-10 w-10 cursor-pointer"
+      class="-my-0.5 h-10 w-10 shrink-0 cursor-pointer"
       alt="close toast icon"
       @click="close"
     />
@@ -140,9 +140,10 @@ defineExpose({ close, offsetBottom });
 .toast {
   z-index: v-bind(zIndex);
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   top: 20px;
-  transform: translate(-50%, v-bind(translateY));
+  transform: translateY(v-bind(translateY));
   transition-property: opacity, transform;
   transition-duration: 150ms;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
@@ -150,11 +151,10 @@ defineExpose({ close, offsetBottom });
   align-items: center;
   justify-content: space-between;
   margin: 0 auto;
-  padding-left: 20px;
-  padding-right: 8px;
+  padding: 0 8px 0 20px;
   width: fit-content;
   max-width: 90%;
-  height: 40px;
+  min-height: 40px;
   border: 2px solid;
   border-radius: 50px;
 }
@@ -177,12 +177,13 @@ defineExpose({ close, offsetBottom });
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-  transform: translate(-50%, calc(-100% + v-bind(translateY)));
+  transform: translateY(calc(-100% + v-bind(translateY)));
 }
 
 @media (min-width: 1024px) {
   .toast {
-    padding: 24px 12px 24px 24px;
+    padding: 0 12px 0 24px;
+    min-height: 52px;
   }
 }
 </style>
