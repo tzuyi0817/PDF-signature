@@ -139,7 +139,7 @@ function dropSkipped(target: MoveList, skipped: readonly ListMove[], displaced: 
 /**
  * 把文件從來源清單搬到目的清單：記憶體先改，所有清單在同一個交易內寫入。
  * 寫入失敗時 IndexedDB 不變，記憶體只回滾仍在目的清單的那幾份，放回它們原本所在的來源清單，並重讀涉及的清單。
- * 同一份文件已有搬往同一份清單的寫入進行中時略過。回傳是否每一份都放進了目的清單（其他分頁已搬走的那幾份不放）
+ * 同一份文件已有搬往同一份清單的寫入進行中時略過。回傳是否每一份都放進了目的清單（其他分頁已搬走的那幾份不放；略過的視為已放進，結果以進行中的那次為準）
  */
 export async function moveDocuments({ sources, target, moves: requested, isExact = false }: MoveOptions) {
   const moves = requested.filter(({ original }) => movingTo.get(original) !== target.key);
