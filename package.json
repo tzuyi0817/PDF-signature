@@ -57,7 +57,7 @@
     "postcss-pxtorem": "^6.1.0",
     "rollup-plugin-visualizer": "^7.3.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^6.0.3",
+    "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vite-plugin-html": "^3.2.2",
     "vite-plugin-pwa": "^2.0.0",
