@@ -2,6 +2,8 @@ import { sleep } from '@/utils/common';
 import { preloadFont } from './font';
 import { preloadImages, preloadStorage } from './local';
 
+const LOADING_SCREEN_FADE_MS = 450;
+
 export default {
   async install() {
     const preloads = [
@@ -68,5 +70,9 @@ function closeLoadingScreen() {
 
   if (!loadingScreen || !(loadingScreen instanceof HTMLElement)) return;
 
-  loadingScreen.style.display = 'none';
+  loadingScreen.classList.add('is-leaving');
+
+  setTimeout(() => {
+    loadingScreen.style.display = 'none';
+  }, LOADING_SCREEN_FADE_MS);
 }
